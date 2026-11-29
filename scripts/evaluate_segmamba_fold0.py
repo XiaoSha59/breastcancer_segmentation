@@ -32,7 +32,7 @@ def parse_args():
     parser.add_argument("--splits_file", type=str, default="/home/dung/breastcancer_segmentation/splits_final.json")
     parser.add_argument("--output_dir", type=str, default="/home/dung/breastcancer_segmentation/results/Dataset501_BreastDCE_ISPY2/SegMamba_200epochs/fold_0")
     parser.add_argument("--fold", type=int, default=0)
-    parser.add_argument("--patch_size", type=int, nargs=3, default=[64, 128, 128])
+    parser.add_argument("--patch_size", type=int, nargs=3, default=[128, 128, 64])
     return parser.parse_args()
 
 def main():
@@ -123,8 +123,22 @@ def main():
                 import blosc2
                 img_h = blosc2.open(b2nd_path)
                 seg_h = blosc2.open(os.path.join(prep_dir, f"{cid}_seg.b2nd"))
-                img_raw = np.array(img_h[:5], dtype=np.float32)
-                lbl_raw = (np.array(seg_h[0], dtype=np.int16) > 0).astype(np.uint8)
+                n_chans = min(5, img_h.shape[0])
+                img_raw = np.empty((n_chans, *img_h.shape[1:]), dtype=np.float32)
+                try:
+                    for c in range(n_chans):
+                        img_raw[c] = img_h[c]
+                except RuntimeError:
+                    for c in range(n_chans):
+                        for z in range(img_h.shape[3]):
+                            img_raw[c, :, :, z] = img_h[c, :, :, z]
+                try:
+                    lbl_raw = (np.array(seg_h[0], dtype=np.int16) > 0).astype(np.uint8)
+                except RuntimeError:
+                    seg_buf = np.empty(seg_h.shape[1:], dtype=np.int16)
+                    for z in range(seg_h.shape[3]):
+                        seg_buf[:, :, z] = seg_h[0, :, :, z]
+                    lbl_raw = (seg_buf > 0).astype(np.uint8)
             elif os.path.exists(npy_path):
                 case_data = np.load(npy_path, mmap_mode="r")
                 img_raw = case_data[:5].astype(np.float32)

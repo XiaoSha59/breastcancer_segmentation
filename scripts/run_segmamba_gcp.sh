@@ -11,7 +11,7 @@
 set -e
 
 export CUDA_HOME="/usr/local/cuda"
-export PATH="/usr/local/cuda/bin:/home/XiaoSha/.local/bin:$PATH"
+export PATH="/usr/local/cuda/bin:/usr/local/bin:/usr/bin:/bin:$HOME/.local/bin:$PATH"
 export LD_LIBRARY_PATH="/usr/local/cuda/lib64:${LD_LIBRARY_PATH:-}"
 export OMP_NUM_THREADS=4
 export PYTHONUNBUFFERED=1
@@ -22,10 +22,18 @@ export GCP_CLOUD_INSTANCE=1
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 
-DATA_DIR="/home/XiaoSha/data/processed/Dataset501_BreastDCE_ISPY2"
-SPLITS_FILE="/home/XiaoSha/nnUNet_preprocessed/Dataset501_BreastDCE_ISPY2/splits_final.json"
-PLAN_DIR="/home/XiaoSha/nnUNet_preprocessed/Dataset501_BreastDCE_ISPY2/nnUNetPlans_3d_fullres"
-RESULTS_DIR="/home/XiaoSha/nnUNet_results/Dataset501_BreastDCE_ISPY2/SegMamba_200epochs/fold_0"
+if [ -d "$HOME/nnUNet_preprocessed/Dataset501_BreastDCE_ISPY2/nnUNetPlans_3d_fullres" ]; then
+    PREP_ROOT="$HOME/nnUNet_preprocessed/Dataset501_BreastDCE_ISPY2"
+elif [ -d "$PROJECT_DIR/data/preprocessed/Dataset501_BreastDCE_ISPY2/nnUNetPlans_3d_fullres" ]; then
+    PREP_ROOT="$PROJECT_DIR/data/preprocessed/Dataset501_BreastDCE_ISPY2"
+else
+    PREP_ROOT="/home/XiaoSha/nnUNet_preprocessed/Dataset501_BreastDCE_ISPY2"
+fi
+
+DATA_DIR="$HOME/data/processed/Dataset501_BreastDCE_ISPY2"
+SPLITS_FILE="$PREP_ROOT/splits_final.json"
+PLAN_DIR="$PREP_ROOT/nnUNetPlans_3d_fullres"
+RESULTS_DIR="$HOME/nnUNet_results/Dataset501_BreastDCE_ISPY2/SegMamba_opt_200epochs/fold_0"
 
 mkdir -p "$RESULTS_DIR"
 
@@ -36,7 +44,7 @@ cleanup() {
     if [ "${AUTO_SHUTDOWN:-0}" = "1" ] || [ "${GCP_CLOUD_INSTANCE:-0}" = "1" ]; then
         echo "[$(date)] [Cloud Trap] Auto-shutdown active. Waiting 120s before powering off GCP VM to prevent unwanted billing..."
         sleep 120
-        sudo /sbin/shutdown -h now || sudo poweroff || true
+        sudo -n /sbin/shutdown -h now || sudo -n /sbin/poweroff || systemctl poweroff -i || gcloud compute instances stop "$(hostname)" --zone="$(curl -s -H 'Metadata-Flavor: Google' http://metadata.google.internal/computeMetadata/v1/instance/zone | awk -F/ '{print $NF}')" --quiet || true
     else
         echo "[$(date)] [Server Mode] System remains running."
     fi
@@ -107,7 +115,7 @@ python3 -u "$SCRIPT_DIR/train_segmamba_fold0.py" \
     --epochs "$NUM_EPOCHS" \
     --iterations_per_epoch 250 \
     --batch_size 2 \
-    --patch_size 64 128 128 \
+    --patch_size 128 128 64 \
     --initial_lr 1e-4 \
     --weight_decay 1e-5 \
     --val_interval "$VAL_INT" \
@@ -132,7 +140,7 @@ if [ "$NUM_EPOCHS" -ge 200 ]; then
         --splits_file "$SPLITS_FILE" \
         --output_dir "$RESULTS_DIR" \
         --fold 0 \
-        --patch_size 64 128 128
+        --patch_size 128 128 64
     
     echo "Flagging completion..."
     touch "$RESULTS_DIR/results_ready.flag"
