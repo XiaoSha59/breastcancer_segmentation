@@ -106,10 +106,6 @@ def parse_args():
 def main():
     args = parse_args()
 
-    # Auto-align patch_size to (Z, Y, X): e.g. [192, 192, 64] -> [64, 192, 192]
-    if args.patch_size[0] > args.patch_size[2]:
-        args.patch_size = [args.patch_size[2], args.patch_size[0], args.patch_size[1]]
-
     project_root = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
     if args.output_dir.startswith("/home/XiaoSha") and not os.path.exists("/home/XiaoSha"):
         args.output_dir = os.path.join(project_root, "results", "Dataset501_BreastDCE_ISPY2", "UMamba_Bot_opt_200epochs", f"fold_{args.fold}")
@@ -162,7 +158,7 @@ def main():
     has_raw = os.path.isdir(images_dir) and os.path.isdir(labels_dir)
     has_prep = prep_dir and os.path.isdir(prep_dir)
 
-    print(f"Evaluation Data Source: {'Raw NIfTI' if has_raw else ('Preprocessed ' + str(prep_dir) if has_prep else 'Unknown')}")
+    print(f"Evaluation Data Source: {'Preprocessed ' + str(prep_dir) if has_prep else ('Raw NIfTI' if has_raw else 'Unknown')}")
 
     torch.set_num_threads(4)
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
@@ -194,16 +190,7 @@ def main():
 
     with torch.no_grad():
         for i, cid in enumerate(val_ids):
-            if has_raw:
-                imgs = [os.path.join(images_dir, f"{cid}_{ch:04d}.nii.gz") for ch in range(5)]
-                lbl = os.path.join(labels_dir, f"{cid}.nii.gz")
-                img_raw = np.stack([sitk.GetArrayFromImage(sitk.ReadImage(f)) for f in imgs], axis=0).astype(np.float32)
-                for c in range(5):
-                    mask = img_raw[c] != 0
-                    if np.any(mask):
-                        img_raw[c][mask] = (img_raw[c][mask] - img_raw[c][mask].mean()) / (img_raw[c][mask].std() + 1e-8)
-                lbl_raw = (sitk.GetArrayFromImage(sitk.ReadImage(lbl)) > 0).astype(np.uint8)
-            elif has_prep:
+            if has_prep:
                 b2nd_path = os.path.join(prep_dir, f"{cid}.b2nd")
                 npy_path = os.path.join(prep_dir, f"{cid}.npy")
                 if os.path.exists(b2nd_path):
@@ -222,6 +209,15 @@ def main():
                 else:
                     print(f"Warning: Case {cid} not found, skipping.")
                     continue
+            elif has_raw:
+                imgs = [os.path.join(images_dir, f"{cid}_{ch:04d}.nii.gz") for ch in range(5)]
+                lbl = os.path.join(labels_dir, f"{cid}.nii.gz")
+                img_raw = np.stack([sitk.GetArrayFromImage(sitk.ReadImage(f)) for f in imgs], axis=0).astype(np.float32)
+                for c in range(5):
+                    mask = img_raw[c] != 0
+                    if np.any(mask):
+                        img_raw[c][mask] = (img_raw[c][mask] - img_raw[c][mask].mean()) / (img_raw[c][mask].std() + 1e-8)
+                lbl_raw = (sitk.GetArrayFromImage(sitk.ReadImage(lbl)) > 0).astype(np.uint8)
             else:
                 print(f"Error: Neither preprocessed data nor raw NIfTI found for {cid}!")
                 continue
