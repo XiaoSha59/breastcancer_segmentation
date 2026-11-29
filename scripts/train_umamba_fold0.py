@@ -22,8 +22,15 @@ import torch
 import torch.nn as nn
 from torch.cuda.amp import GradScaler, autocast
 
-# Server node1 hardware safety
-torch.backends.cudnn.enabled = False
+# Hardware acceleration: cuDNN enabled on dedicated GCP L4; disabled on node1 per AGENTS.md
+if os.environ.get("GCP_CLOUD_INSTANCE") == "1":
+    torch.backends.cudnn.enabled = True
+    torch.backends.cudnn.benchmark = True
+else:
+    torch.backends.cudnn.enabled = False
+    torch.backends.cudnn.benchmark = False
+torch.backends.cuda.matmul.allow_tf32 = True
+torch.backends.cudnn.allow_tf32 = True
 torch.set_num_threads(4)
 
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
