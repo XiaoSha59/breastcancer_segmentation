@@ -53,8 +53,8 @@ def parse_args():
     parser.add_argument("--batch_size", type=int, default=2)
     parser.add_argument("--patch_size", type=int, nargs=3, default=[192, 192, 64], help="Optimal patch size [192, 192, 64] matching (X, Y, Z)")
     parser.add_argument("--model_id", type=str, default="S", choices=["S", "B", "M"])
-    parser.add_argument("--initial_lr", type=float, default=1e-4)
-    parser.add_argument("--weight_decay", type=float, default=1e-4)
+    parser.add_argument("--initial_lr", type=float, default=3e-4)
+    parser.add_argument("--weight_decay", type=float, default=5e-2)
     parser.add_argument("--val_interval", type=int, default=5)
     parser.add_argument("--resume", action="store_true", help="Resume from checkpoint_latest.pth if available")
     return parser.parse_args()
@@ -320,14 +320,14 @@ def main():
         num_classes=2,
         patch_size=tuple(args.patch_size),
         model_id=args.model_id,
-        drop_path_rate=0.1,
+        drop_path_rate=0.2,
     ).to(device)
 
     total_params = sum(p.numel() for p in model.parameters() if p.requires_grad)
     log_print(f"PrimusV2-{args.model_id} initialized. Trainable parameters: {total_params / 1e6:.2f}M")
 
     loss_fn = RobustDiceCELoss()
-    optimizer = torch.optim.AdamW(model.parameters(), lr=args.initial_lr, weight_decay=args.weight_decay)
+    optimizer = torch.optim.AdamW(model.parameters(), lr=args.initial_lr, weight_decay=args.weight_decay, betas=(0.9, 0.98), eps=1e-8)
     scaler = get_scaler()
 
     start_epoch = 0
@@ -372,7 +372,7 @@ def main():
 
             scaler.scale(loss).backward()
             scaler.unscale_(optimizer)
-            torch.nn.utils.clip_grad_norm_(model.parameters(), max_norm=12.0)
+            torch.nn.utils.clip_grad_norm_(model.parameters(), max_norm=1.0)
             scaler.step(optimizer)
             scaler.update()
 

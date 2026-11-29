@@ -118,7 +118,7 @@ python3 -u "$SCRIPT_DIR/train_primus_v2_fold0.py" \
     --batch_size 2 \
     --patch_size 192 192 64 \
     --model_id S \
-    --initial_lr 0.0001 \
+    --initial_lr 0.0003 \
     $EXTRA_FLAGS &
 
 TRAIN_PID=$!
