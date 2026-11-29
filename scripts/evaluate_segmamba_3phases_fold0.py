@@ -31,7 +31,7 @@ def parse_args():
     parser.add_argument("--splits_file", type=str, default="/home/XiaoSha/nnUNet_preprocessed/Dataset501_BreastDCE_ISPY2/splits_final.json")
     parser.add_argument("--output_dir", type=str, default="/home/XiaoSha/nnUNet_results/Dataset501_BreastDCE_ISPY2/SegMamba_3phases_200epochs/fold_0")
     parser.add_argument("--fold", type=int, default=0)
-    parser.add_argument("--patch_size", type=int, nargs=3, default=[64, 128, 128])
+    parser.add_argument("--patch_size", type=int, nargs=3, default=[128, 128, 64])
     return parser.parse_args()
 
 def main():

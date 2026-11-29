@@ -54,10 +54,6 @@ def parse_args():
 def main():
     args = parse_args()
 
-    # Auto-align patch_size to (Z, Y, X): e.g. [192, 192, 64] -> [64, 192, 192]
-    if args.patch_size[0] > args.patch_size[2]:
-        args.patch_size = [args.patch_size[2], args.patch_size[0], args.patch_size[1]]
-
     # Cluster Safety: Strictly limit CPU threads for shared server (node1)
     torch.set_num_threads(4)
 
@@ -153,7 +149,37 @@ def main():
     with torch.no_grad():
         for i, cid in enumerate(val_ids):
             try:
-                if has_raw:
+                if has_prep:
+                    b2nd_path = os.path.join(prep_dir, f"{cid}.b2nd")
+                    npy_path = os.path.join(prep_dir, f"{cid}.npy")
+                    if os.path.exists(b2nd_path):
+                        import blosc2
+                        img_h = blosc2.open(b2nd_path)
+                        seg_h = blosc2.open(os.path.join(prep_dir, f"{cid}_seg.b2nd"))
+                        val_buf = np.empty((3, *img_h.shape[1:]), dtype=np.float32)
+                        try:
+                            for c in range(3):
+                                val_buf[c] = img_h[c]
+                        except RuntimeError:
+                            for c in range(3):
+                                for z in range(img_h.shape[3]):
+                                    val_buf[c, :, :, z] = img_h[c, :, :, z]
+                        img_raw = val_buf
+                        try:
+                            lbl_raw = (np.array(seg_h[0], dtype=np.int16) > 0).astype(np.uint8)
+                        except RuntimeError:
+                            seg_buf = np.empty(seg_h.shape[1:], dtype=np.int16)
+                            for z in range(seg_h.shape[3]):
+                                seg_buf[:, :, z] = seg_h[0, :, :, z]
+                            lbl_raw = (seg_buf > 0).astype(np.uint8)
+                    elif os.path.exists(npy_path):
+                        case_data = np.load(npy_path, mmap_mode="r")
+                        img_raw = case_data[:3].astype(np.float32)
+                        lbl_raw = (case_data[5] > 0).astype(np.uint8)
+                    else:
+                        print(f"Warning: Case {cid} not found in {prep_dir}, skipping.")
+                        continue
+                elif has_raw:
                     imgs = [os.path.join(images_dir, f"{cid}_{ch:04d}.nii.gz") for ch in range(3)]
                     lbl = os.path.join(labels_dir, f"{cid}.nii.gz")
                     img_raw = np.stack([sitk.GetArrayFromImage(sitk.ReadImage(f)) for f in imgs], axis=0).astype(np.float32)
@@ -162,25 +188,6 @@ def main():
                         if np.any(mask):
                             img_raw[c][mask] = (img_raw[c][mask] - img_raw[c][mask].mean()) / (img_raw[c][mask].std() + 1e-8)
                     lbl_raw = (sitk.GetArrayFromImage(sitk.ReadImage(lbl)) > 0).astype(np.uint8)
-                elif has_prep:
-                    b2nd_path = os.path.join(prep_dir, f"{cid}.b2nd")
-                    npy_path = os.path.join(prep_dir, f"{cid}.npy")
-                    if os.path.exists(b2nd_path):
-                        import blosc2
-                        img_h = blosc2.open(b2nd_path)
-                        seg_h = blosc2.open(os.path.join(prep_dir, f"{cid}_seg.b2nd"))
-                        val_buf = np.empty((3, *img_h.shape[1:]), dtype=np.float32)
-                        for c in range(3):
-                            val_buf[c] = img_h[c]
-                        img_raw = val_buf
-                        lbl_raw = (np.array(seg_h[0], dtype=np.int16) > 0).astype(np.uint8)
-                    elif os.path.exists(npy_path):
-                        case_data = np.load(npy_path, mmap_mode="r")
-                        img_raw = case_data[:3].astype(np.float32)
-                        lbl_raw = (case_data[5] > 0).astype(np.uint8)
-                    else:
-                        print(f"Warning: Case {cid} not found in {prep_dir}, skipping.")
-                        continue
                 else:
                     print(f"Error: Neither preprocessed data nor raw NIfTI found for {cid}!")
                     continue

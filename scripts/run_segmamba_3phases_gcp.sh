@@ -111,7 +111,7 @@ python3 -u "$SCRIPT_DIR/train_segmamba_3phases_fold0.py" \
     --epochs "$NUM_EPOCHS" \
     --iterations_per_epoch 250 \
     --batch_size 2 \
-    --patch_size 64 128 128 \
+    --patch_size 128 128 64 \
     --initial_lr 1e-4 \
     --weight_decay 1e-5 \
     --val_interval "$VAL_INT" \
