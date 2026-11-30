@@ -36,6 +36,7 @@ def parse_args():
     parser.add_argument("--fold", type=int, default=0)
     parser.add_argument("--patch_size", type=int, nargs=3, default=[192, 192, 64], help="Optimal patch size [192, 192, 64] matching (X, Y, Z)")
     parser.add_argument("--model_id", type=str, default="S", choices=["S", "B", "M"])
+    parser.add_argument("--num_workers", type=int, default=4)
     return parser.parse_args()
 
 def main():
@@ -97,8 +98,12 @@ def main():
 
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     if device.type == "cuda":
-        torch.backends.cudnn.enabled = False
-        torch.backends.cudnn.benchmark = False
+        if os.environ.get("GCP_CLOUD_INSTANCE") == "1":
+            torch.backends.cudnn.enabled = True
+            torch.backends.cudnn.benchmark = True
+        else:
+            torch.backends.cudnn.enabled = False
+            torch.backends.cudnn.benchmark = False
         torch.backends.cuda.matmul.allow_tf32 = True
         torch.backends.cudnn.allow_tf32 = True
 

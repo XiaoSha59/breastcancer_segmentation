@@ -23,6 +23,17 @@ import argparse
 import numpy as np
 import torch
 import torch.nn as nn
+
+# Hardware safety: disable cuDNN on node1 per AGENTS.md; enable on dedicated GCP L4
+if os.environ.get("GCP_CLOUD_INSTANCE") == "1":
+    torch.backends.cudnn.enabled = True
+    torch.backends.cudnn.benchmark = True
+else:
+    torch.backends.cudnn.enabled = False
+    torch.backends.cudnn.benchmark = False
+torch.backends.cuda.matmul.allow_tf32 = True
+torch.backends.cudnn.allow_tf32 = True
+torch.set_num_threads(4)
 try:
     from torch.amp import GradScaler as TorchGradScaler, autocast as torch_autocast
     def get_autocast():
