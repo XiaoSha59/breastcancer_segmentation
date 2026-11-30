@@ -104,6 +104,8 @@ def parse_args():
     parser.add_argument("--fold", type=int, default=0)
     parser.add_argument("--patch_size", type=int, nargs=3, default=[192, 192, 64])
     parser.add_argument("--num_workers", type=int, default=4)
+    parser.add_argument("--checkpoint", type=str, default="checkpoint_latest.pth",
+                        help="Checkpoint filename to evaluate (default: checkpoint_latest.pth, matching nnU-Net final checkpoint)")
     return parser.parse_args()
 
 
@@ -117,10 +119,15 @@ def main():
     val_out_dir = os.path.join(args.output_dir, "validation")
     os.makedirs(val_out_dir, exist_ok=True)
 
-    checkpoint_best = os.path.join(args.output_dir, "checkpoint_best.pth")
-    if not os.path.exists(checkpoint_best):
-        checkpoint_best = os.path.join(args.output_dir, "checkpoint_latest.pth")
-    if not os.path.exists(checkpoint_best):
+    checkpoint_path = os.path.join(args.output_dir, args.checkpoint)
+    if not os.path.exists(checkpoint_path):
+        for fallback_name in ("checkpoint_final.pth", "checkpoint_latest.pth", "checkpoint_best.pth"):
+            candidate = os.path.join(args.output_dir, fallback_name)
+            if os.path.exists(candidate):
+                print(f"Warning: {args.checkpoint} not found, falling back to {fallback_name}.")
+                checkpoint_path = candidate
+                break
+    if not os.path.exists(checkpoint_path):
         print(f"Error: No checkpoint found in {args.output_dir}!")
         sys.exit(1)
 
@@ -177,8 +184,8 @@ def main():
         deep_supervision=False,
     ).to(device)
 
-    print(f"Loading weights from {checkpoint_best}...")
-    checkpoint = torch.load(checkpoint_best, map_location=device)
+    print(f"Loading weights from {checkpoint_path}...")
+    checkpoint = torch.load(checkpoint_path, map_location=device)
     model.load_state_dict(checkpoint["model_state_dict"], strict=False)
     model.eval()
 
