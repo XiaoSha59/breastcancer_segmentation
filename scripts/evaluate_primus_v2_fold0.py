@@ -33,6 +33,7 @@ def parse_args():
     parser.add_argument("--patch_size", type=int, nargs=3, default=[192, 192, 64], help="Optimal patch size [192, 192, 64] matching (X, Y, Z)")
     parser.add_argument("--model_id", type=str, default="S", choices=["S", "B", "M"])
     parser.add_argument("--num_workers", type=int, default=4)
+    parser.add_argument("--checkpoint", type=str, default="checkpoint_latest.pth", help="Checkpoint filename to evaluate (default: checkpoint_latest.pth)")
     return parser.parse_args()
 
 def main():
@@ -49,11 +50,16 @@ def main():
     val_out_dir = os.path.join(args.output_dir, "validation")
     os.makedirs(val_out_dir, exist_ok=True)
 
-    checkpoint_best = os.path.join(args.output_dir, "checkpoint_best.pth")
-    if not os.path.exists(checkpoint_best):
-        checkpoint_best = os.path.join(args.output_dir, "checkpoint_latest.pth")
-    if not os.path.exists(checkpoint_best):
-        print(f"Error: {checkpoint_best} not found!")
+    checkpoint_path = os.path.join(args.output_dir, args.checkpoint)
+    if not os.path.exists(checkpoint_path):
+        for fb in ("checkpoint_final.pth", "checkpoint_latest.pth", "checkpoint_path.pth"):
+            cand = os.path.join(args.output_dir, fb)
+            if os.path.exists(cand):
+                print(f"Warning: {args.checkpoint} not found, falling back to {fb}.")
+                checkpoint_path = cand
+                break
+    if not os.path.exists(checkpoint_path):
+        print(f"Error: No checkpoint found in {args.output_dir}!")
         sys.exit(1)
 
     # Auto-resolve splits_file if default does not exist
@@ -110,8 +116,8 @@ def main():
         drop_path_rate=0.0,
     ).to(device)
 
-    print(f"Loading weights from {checkpoint_best}...")
-    checkpoint = torch.load(checkpoint_best, map_location=device)
+    print(f"Loading weights from {checkpoint_path}...")
+    checkpoint = torch.load(checkpoint_path, map_location=device)
     model.load_state_dict(checkpoint["model_state_dict"], strict=False)
     model.eval()
 
@@ -257,7 +263,7 @@ def main():
                 torch.cuda.empty_cache()
 
             if (i + 1) % 25 == 0 or (i + 1) == len(val_ids):
-                print(f"[{i+1}/{len(val_ids)}] {cid}: Dice={dice:.4f} | Running Mean Dice={np.mean(dice_scores):.4f}")
+                print(f"[{i+1}/{len(val_ids)}] {cid}: Dice={dice:.4f} | Running Mean Dice={np.nanmean(dice_scores):.4f}")
 
     eval_duration = time.time() - eval_start
     print(f"Inference complete in {eval_duration:.1f}s ({eval_duration/len(val_ids):.2f}s/case).")
@@ -265,12 +271,12 @@ def main():
     summary_data = {
         "model": f"PrimusV2-{args.model_id}",
         "num_cases": len(val_ids),
-        "mean_dice": float(np.mean(dice_scores)),
-        "median_dice": float(np.median(dice_scores)),
-        "std_dice": float(np.std(dice_scores)),
-        "mean_iou": float(np.mean(iou_scores)),
-        "mean_recall": float(np.mean(recall_scores)),
-        "mean_precision": float(np.mean(precision_scores)),
+        "mean_dice": float(np.nanmean(dice_scores)),
+        "median_dice": float(np.nanmedian(dice_scores)),
+        "std_dice": float(np.nanstd(dice_scores)),
+        "mean_iou": float(np.nanmean(iou_scores)),
+        "mean_recall": float(np.nanmean(recall_scores)),
+        "mean_precision": float(np.nanmean(precision_scores)),
         "cases": patient_metrics,
         "metric_per_case": [
             {

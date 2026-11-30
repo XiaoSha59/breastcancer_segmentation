@@ -40,6 +40,7 @@ def parse_args():
     parser.add_argument("--feature_size", type=int, default=48)
     parser.add_argument("--use_checkpoint", action="store_true", default=True, help="Use activation checkpointing")
     parser.add_argument("--num_workers", type=int, default=4)
+    parser.add_argument("--checkpoint", type=str, default="checkpoint_latest.pth", help="Checkpoint filename to evaluate (default: checkpoint_latest.pth)")
     return parser.parse_args()
 
 def main():
@@ -53,10 +54,15 @@ def main():
     val_out_dir = os.path.join(args.output_dir, "validation")
     os.makedirs(val_out_dir, exist_ok=True)
 
-    checkpoint_best = os.path.join(args.output_dir, "checkpoint_best.pth")
-    if not os.path.exists(checkpoint_best):
-        checkpoint_best = os.path.join(args.output_dir, "checkpoint_latest.pth")
-    if not os.path.exists(checkpoint_best):
+    checkpoint_path = os.path.join(args.output_dir, args.checkpoint)
+    if not os.path.exists(checkpoint_path):
+        for fb in ("checkpoint_final.pth", "checkpoint_latest.pth", "checkpoint_path.pth"):
+            cand = os.path.join(args.output_dir, fb)
+            if os.path.exists(cand):
+                print(f"Warning: {args.checkpoint} not found, falling back to {fb}.")
+                checkpoint_path = cand
+                break
+    if not os.path.exists(checkpoint_path):
         print(f"Error: No checkpoint found in {args.output_dir}!")
         sys.exit(1)
 
@@ -121,8 +127,8 @@ def main():
         use_v2=True,
     ).to(device)
 
-    print(f"Loading weights from {checkpoint_best}...")
-    checkpoint = torch.load(checkpoint_best, map_location=device)
+    print(f"Loading weights from {checkpoint_path}...")
+    checkpoint = torch.load(checkpoint_path, map_location=device)
     model.load_state_dict(checkpoint["model_state_dict"], strict=False)
     model.eval()
 
@@ -255,7 +261,7 @@ def main():
 
                 if (i + 1) % 10 == 0 or (i + 1) == len(val_ids):
                     elapsed = time.time() - eval_start
-                    print(f"[{i+1}/{len(val_ids)}] Case: {cid} | Dice: {dice:.4f} | IoU: {iou:.4f} | Running Mean Dice: {np.mean(dice_scores):.4f} ({elapsed:.1f}s)")
+                    print(f"[{i+1}/{len(val_ids)}] Case: {cid} | Dice: {dice:.4f} | IoU: {iou:.4f} | Running Mean Dice: {np.nanmean(dice_scores):.4f} ({elapsed:.1f}s)")
 
             except Exception as e:
                 print(f"Error evaluating {cid}: {str(e)}")
@@ -268,13 +274,13 @@ def main():
         "fold": args.fold,
         "evaluated_cases": len(dice_scores),
         "total_val_cases": len(val_ids),
-        "mean_dice": float(np.mean(dice_scores)),
-        "median_dice": float(np.median(dice_scores)),
-        "std_dice": float(np.std(dice_scores)),
-        "mean_iou": float(np.mean(iou_scores)),
-        "median_iou": float(np.median(iou_scores)),
-        "mean_precision": float(np.mean(precision_scores)),
-        "mean_recall": float(np.mean(recall_scores)),
+        "mean_dice": float(np.nanmean(dice_scores)),
+        "median_dice": float(np.nanmedian(dice_scores)),
+        "std_dice": float(np.nanstd(dice_scores)),
+        "mean_iou": float(np.nanmean(iou_scores)),
+        "median_iou": float(np.nanmedian(iou_scores)),
+        "mean_precision": float(np.nanmean(precision_scores)),
+        "mean_recall": float(np.nanmean(recall_scores)),
         "patient_metrics": patient_metrics
     }
 
@@ -290,11 +296,11 @@ def main():
     print("SWINUNETR V2 (3-PHASE) EVALUATION FINISHED")
     print("=" * 60)
     print(f"Evaluated Cases: {len(dice_scores)}/{len(val_ids)}")
-    print(f"Mean Dice:       {np.mean(dice_scores):.4f}")
-    print(f"Median Dice:     {np.median(dice_scores):.4f}")
-    print(f"Mean IoU:        {np.mean(iou_scores):.4f}")
-    print(f"Mean Precision:  {np.mean(precision_scores):.4f}")
-    print(f"Mean Recall:     {np.mean(recall_scores):.4f}")
+    print(f"Mean Dice:       {np.nanmean(dice_scores):.4f}")
+    print(f"Median Dice:     {np.nanmedian(dice_scores):.4f}")
+    print(f"Mean IoU:        {np.nanmean(iou_scores):.4f}")
+    print(f"Mean Precision:  {np.nanmean(precision_scores):.4f}")
+    print(f"Mean Recall:     {np.nanmean(recall_scores):.4f}")
     print(f"Results saved to: {summary_file}")
     print("=" * 60)
 
