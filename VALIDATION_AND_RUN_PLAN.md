@@ -26,10 +26,11 @@
 | **SwinUNETR v2 (`opt`)** | **`192×192×64`** | Cần chạy **`checkpoint_latest.pth`** | -- | -- | -- | ⚠️ Kaggle T4 OOM (14.5 GB) → Chạy trên `node1` (24 GB) |
 | **MedNeXt-L k3** (bản cũ) | `128×128×64` | `checkpoint_best.pth` | **0.7347** | **0.7924** | **6.40 mm** | ✅ Bản cũ (thay bằng bản `opt`) |
 | **MedNeXt-L k3 (`opt`)** | **`192×192×64`** | Tự động `checkpoint_latest.pth` | -- | -- | -- | 🔄 Đang train trên **`node1`** (~trưa 01/12 xong) |
-| **U-Mamba Bot 3D** (bản cũ) | `128×128×64` | `checkpoint_best.pth` | **0.7481** | **0.8040** | **6.32 mm** | ✅ Bản cũ (thay bằng bản `opt`) |
-| **U-Mamba Bot 3D (`opt`)** | **`192×192×64`** | Tự động `checkpoint_latest.pth` | -- | -- | -- | 🔄 Đang train trên **`VM2`** (~tối 01/12 xong) |
-| **3D SegMamba** | `64×128×128` ⚠️(đảo X/Z) | `checkpoint_best.pth` | **0.7413** | **0.7910** | **7.57 mm** | ⚠️ Code đã sửa `[128, 128, 64]`, chưa train lại |
-| **PrimusV2-S** | **`192×192×64`** | `checkpoint_latest.pth` | -- | -- | -- | ⏳ Chưa chạy (kế hoạch **`node1`**) |
+| **U-Mamba Bot 3D** (bản cũ `PurePyTorchMamba`) | `128×128×64` | `checkpoint_best.pth` | **0.7481** | **0.8040** | **6.32 mm** | ⚠️ Bản cũ thiếu CUDA `mamba_ssm` |
+| **U-Mamba Bot 3D (`opt` standalone VM2)** | `192×192×64` | `checkpoint_latest.pth` | **0.7685** | -- | -- | ⚠️ Bản standalone (`umamba_bot_3d.py`, `AdamW 1e-4`), cần chạy lại bằng `nnUNetTrainerUMambaBot_200epochs` (`run_umamba_nnunet_server.sh`) |
+| **U-Mamba Bot 3D (Official `nnUNetv2`)** | **`192×192×64`** | `checkpoint_final.pth` | -- | -- | -- | ✅ Sẵn sàng code chuẩn `bowang-lab/U-Mamba` (`scripts/run_umamba_nnunet_server.sh`) |
+| **3D SegMamba (bản cũ standalone)** | `64×128×128` ⚠️(đảo X/Z) | `checkpoint_best.pth` | **0.7413** | **0.7910** | **7.57 mm** | ✅ Đã bọc lại chuẩn `ge-xing/SegMamba` (`ToM v3`) trong `nnUNetv2` ở **`192×192×64`** (`scripts/run_segmamba_nnunet_server.sh`) |
+| **PrimusV2-S** | **`192×192×64`** | `checkpoint_final.pth` | -- | -- | -- | 🔄 Đang chạy chuẩn `nnUNetv2` trên **`node1`** (`nnUNet_PrimusV2S_Trainer_200epochs`) |
 
 ### B. Nhánh 3 Pha Tự Nhiên (`[I0, Ie, Il]`)
 
@@ -88,9 +89,12 @@
   bash scripts/run_primus_v2_3phases_gcp.sh
   ```
 
-### Bước 4 — Sau khi xong cặp `PrimusV2-S` (02/12+)
-- [ ] **Ưu tiên cao:** Train lại **`3D SegMamba` 5 pha & 3 pha** với patch đúng trục **`128×128×64`** (thay bản `[64, 128, 128]` cũ bị đảo trục X/Z).
-- [ ] **Tùy chọn (nếu còn thời gian/ngân sách):** Train lại 3 con 3 pha (`SwinUNETR v2 3p`, `MedNeXt 3p`, `U-Mamba 3p`) ở **`192×192×64`** bằng các script `run_*_3phases_server.sh` đã chuẩn hóa (nếu không train lại thì giữ kết quả `latest` `96³` / `128×128×64` và ghi rõ kích thước patch trong bảng báo cáo).
+### Bước 4 — Sau khi xong `PrimusV2-S` trên `node1` (02/12+)
+- [ ] **Ưu tiên cao:** Chạy lại đầy đủ các mô hình SOTA đã chuẩn hóa theo `NNUNET_STANDARD_BENCHMARK_WORKFLOW.md` (`192×192×64`, `bs=2`, `nnUNetv2` Full 8 DA, 200 epochs, `checkpoint_final.pth`):
+  - **MedNeXt-L k3 (`61.78M`)**: `scripts/run_mednext_nnunet_gcp.sh` (GCP L4 `VM2`)
+  - **SwinUNETR V2 (`73.71M`)**: `scripts/run_swinunetr_v2_nnunet_server.sh`
+  - **SegMamba (`ToM v3`)**: `scripts/run_segmamba_nnunet_server.sh`
+  - **U-Mamba Bot 3D (`bowang-lab`)**: `scripts/run_umamba_nnunet_server.sh`
 
 ### Bước 5 — Chốt bài báo & Bảo mật
 - [ ] Gộp toàn bộ `summary.json` (`checkpoint_latest` / `checkpoint_final`) thành bảng chính thức; chạy kiểm định **Wilcoxon signed-rank**, **95% bootstrap CI**, và phân tích lỗi theo kích thước khối u / ca thất bại nặng.
