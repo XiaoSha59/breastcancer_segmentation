@@ -28,7 +28,7 @@ from nnunetv2.training.nnUNetTrainer.primus.primus_trainers import nnUNet_Primus
 
 
 def _safe_unpack_blosc2(arr):
-    if isinstance(arr, np.ndarray):
+    if arr is None or isinstance(arr, np.ndarray):
         return arr
     out = np.empty(arr.shape, dtype=arr.dtype)
     for ch in range(arr.shape[0]):
@@ -38,6 +38,25 @@ def _safe_unpack_blosc2(arr):
             for z in range(arr.shape[-1]):
                 out[ch, ..., z] = arr[ch, ..., z]
     return out
+
+
+def _make_safe_dataset_cls(base_cls):
+    class _SafeBlosc2Dataset(base_cls):
+        def load_case(self, identifier):
+            try:
+                res = super().load_case(identifier)
+                data = _safe_unpack_blosc2(res[0])
+                seg = _safe_unpack_blosc2(res[1])
+                seg_prev = _safe_unpack_blosc2(res[2]) if len(res) > 2 and res[2] is not None else None
+                if len(res) == 3:
+                    return data, seg, seg_prev
+                return (data, seg, seg_prev, *res[3:])
+            except Exception:
+                if hasattr(self, "identifiers") and identifier in self.identifiers and len(self.identifiers) > 1:
+                    self.identifiers.remove(identifier)
+                raise
+    _SafeBlosc2Dataset.__name__ = f"Safe_{base_cls.__name__}"
+    return _SafeBlosc2Dataset
 
 
 class nnUNet_PrimusV2S_Trainer_200epochs(nnUNet_PrimusV2S_Trainer):
@@ -69,27 +88,10 @@ class nnUNet_PrimusV2S_Trainer_200epochs(nnUNet_PrimusV2S_Trainer):
         super().initialize()
         torch.backends.cudnn.enabled = False
         torch.backends.cudnn.benchmark = False
-
-    def get_tr_and_val_datasets(self):
-        dataset_tr, dataset_val = super().get_tr_and_val_datasets()
-        for ds in (dataset_tr, dataset_val):
-            orig_load = ds.load_case
-
-            def _safe_load(identifier, _orig=orig_load, _ds=ds):
-                try:
-                    data, seg, seg_prev, properties = _orig(identifier)
-                    data = _safe_unpack_blosc2(data)
-                    seg = _safe_unpack_blosc2(seg)
-                    if seg_prev is not None:
-                        seg_prev = _safe_unpack_blosc2(seg_prev)
-                    return data, seg, seg_prev, properties
-                except Exception:
-                    if identifier in _ds.identifiers and len(_ds.identifiers) > 1:
-                        _ds.identifiers.remove(identifier)
-                    raise
-
-            ds.load_case = _safe_load
-        return dataset_tr, dataset_val
+        if self.dataset_class is None:
+            from nnunetv2.training.dataloading.nnunet_dataset import infer_dataset_class
+            self.dataset_class = infer_dataset_class(self.preprocessed_dataset_folder)
+        self.dataset_class = _make_safe_dataset_cls(self.dataset_class)
 
     def get_dataloaders(self):
         import nnunetv2.training.nnUNetTrainer.nnUNetTrainer as base_trainer_mod
