@@ -54,6 +54,21 @@ class nnUNet_PrimusV2S_Trainer_200epochs(nnUNet_PrimusV2S_Trainer):
         torch.backends.cudnn.enabled = False
         torch.backends.cudnn.benchmark = False
 
+    def get_dataloaders(self):
+        import nnunetv2.training.nnUNetTrainer.nnUNetTrainer as base_trainer_mod
+        orig_cls = base_trainer_mod.NonDetMultiThreadedAugmenter
+
+        class _NoPinAugmenter(orig_cls):
+            def __init__(self, *args, **kwargs):
+                kwargs["pin_memory"] = False
+                super().__init__(*args, **kwargs)
+
+        base_trainer_mod.NonDetMultiThreadedAugmenter = _NoPinAugmenter
+        try:
+            return super().get_dataloaders()
+        finally:
+            base_trainer_mod.NonDetMultiThreadedAugmenter = orig_cls
+
     def on_train_start(self):
         super().on_train_start()
         torch.backends.cudnn.enabled = False
