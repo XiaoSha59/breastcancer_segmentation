@@ -24,6 +24,7 @@ export nnUNet_n_proc_DA=4
 export PYTORCH_CUDA_ALLOC_CONF="expandable_segments:True"
 export nnUNet_compile=False
 export TORCH_CUDNN_V8_API_ENABLED=0
+export BLOSC_PREFETCH=0
 
 export nnUNet_raw="${nnUNet_raw:-$HOME/nnUNet_raw}"
 export nnUNet_preprocessed="${nnUNet_preprocessed:-$HOME/nnUNet_preprocessed}"
