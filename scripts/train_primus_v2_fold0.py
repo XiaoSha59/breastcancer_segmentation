@@ -8,7 +8,7 @@ Compliant with 3D_UNET_BEST_PRACTICES.md:
 2. Exactly 250 iterations per epoch, Poly-decay LR schedule.
 3. 33% foreground oversampling per batch.
 4. Safe int64 labels & dimension-safe DiceCELoss (zero dtype/shape mismatch).
-5. Gradient clipping (max_norm=12.0) for stable Transformer optimization.
+5. Gradient clipping (max_norm=1.0) for stable Transformer optimization (Primus TMLR 2026).
 6. Exception-shielded validation with dynamic padding, unpadding, and cleanup.
 7. In-place checkpoint overwrites (~250 MB total disk usage).
 """
@@ -166,7 +166,10 @@ class FastNpyBatchSampler:
 
                         needs_pad = shape < self.patch_size
                         if np.any(needs_pad):
-                            img_data = np.array(img_h[:])
+                            n_c = min(5, img_h.shape[0])
+                            img_data = np.empty((n_c, *shape), dtype=np.float32)
+                            for c in range(n_c):
+                                img_data[c] = img_h[c]
                             seg_data = np.array(seg_h[:])
                             pad_width_img = [(0, 0)] + [(0, max(0, p - s)) for s, p in zip(shape, self.patch_size)]
                             pad_width_seg = [(0, 0)] + [(0, max(0, p - s)) for s, p in zip(shape, self.patch_size)]
@@ -291,6 +294,10 @@ def main():
 
     # Fixed CPU Thread Allocation for node1 (Intel i9-7900X): strictly 4 threads
     torch.set_num_threads(4)
+    if os.environ.get("GCP_CLOUD_INSTANCE") != "1":
+        torch.backends.cudnn.enabled = False
+        torch.backends.cudnn.benchmark = False
+    torch.backends.cudnn.allow_tf32 = True
     if hasattr(torch, "set_num_interop_threads"):
         try:
             torch.set_num_interop_threads(2)
@@ -409,10 +416,21 @@ def main():
                             seg_h = blosc2.open(os.path.join(args.prep_dir, f"{cid}_seg.b2nd"))
                             n_chans = min(5, img_h.shape[0])
                             val_arr = np.empty((n_chans, *img_h.shape[1:]), dtype=np.float32)
-                            for c in range(n_chans):
-                                val_arr[c] = img_h[c]
+                            try:
+                                for c in range(n_chans):
+                                    val_arr[c] = img_h[c]
+                            except RuntimeError:
+                                for c in range(n_chans):
+                                    for z in range(img_h.shape[3]):
+                                        val_arr[c, :, :, z] = img_h[c, :, :, z]
                             val_img = torch.from_numpy(val_arr).unsqueeze(0).to(device)
-                            val_lbl = (np.array(seg_h[0], dtype=np.int16) > 0).astype(np.uint8)
+                            try:
+                                val_lbl = (np.array(seg_h[0], dtype=np.int16) > 0).astype(np.uint8)
+                            except RuntimeError:
+                                seg_buf = np.empty(seg_h.shape[1:], dtype=np.int16)
+                                for z in range(seg_h.shape[3]):
+                                    seg_buf[:, :, z] = seg_h[0, :, :, z]
+                                val_lbl = (seg_buf > 0).astype(np.uint8)
                         elif os.path.exists(npy_path):
                             case_data = np.load(npy_path, mmap_mode="r")
                             val_img = torch.from_numpy(case_data[:5].astype(np.float32)).unsqueeze(0).to(device)
@@ -475,6 +493,8 @@ def main():
                 "optimizer_state_dict": optimizer.state_dict(),
                 "scaler_state_dict": scaler.state_dict(),
                 "best_val_dice": best_val_dice,
+                "args": vars(args),
+                "model_name": f"PrimusV2-{args.model_id}",
                 "progress_history": progress_history,
             }
             torch.save(checkpoint_data, checkpoint_latest)

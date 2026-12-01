@@ -141,7 +141,8 @@ python3 -u "$SCRIPT_DIR/evaluate_primus_v2_fold0.py" \
     --output_dir "$RESULTS_DIR" \
     --fold 0 \
     --patch_size 192 192 64 \
-    --model_id S || echo "Evaluation warning: Check validation logs"
+    --model_id S \
+    --checkpoint checkpoint_latest.pth || echo "Evaluation warning: Check validation logs"
 
 echo "=== STEP 5: COMPUTE OFFICIAL PAPER METRICS ==="
 python3 -u "$SCRIPT_DIR/compute_paper_metrics.py" "$RESULTS_DIR" "PrimusV2-S (Fold 0, 200 epochs)" || echo "Metrics warning"
