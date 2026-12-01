@@ -41,18 +41,33 @@ if command -v nvidia-smi &> /dev/null; then
 fi
 
 TRAIN_PID=""
+GUARD_PID=""
+CLEANUP_DONE=0
 cleanup() {
     EXIT_STATUS=$?
+    if [ "$CLEANUP_DONE" = "1" ]; then
+        return
+    fi
+    CLEANUP_DONE=1
+    if [ -n "$GUARD_PID" ] && kill -0 "$GUARD_PID" 2>/dev/null; then
+        kill "$GUARD_PID" 2>/dev/null || true
+    fi
+    if [ -n "$TRAIN_PID" ] && kill -0 "$TRAIN_PID" 2>/dev/null; then
+        echo "[$(date)] Terminating active training PID $TRAIN_PID..."
+        kill -TERM "$TRAIN_PID" 2>/dev/null || true
+        wait "$TRAIN_PID" 2>/dev/null || true
+    fi
     echo "[$(date)] Script exiting with status $EXIT_STATUS."
     if [ "${AUTO_SHUTDOWN:-0}" = "1" ] || [ "${GCP_CLOUD_INSTANCE:-0}" = "1" ]; then
         echo "[$(date)] [Cloud Trap] Auto-shutdown active. Waiting 120s before powering off GCP VM..."
         sleep 120
-        sudo -n /sbin/shutdown -h now || sudo -n /sbin/poweroff || systemctl poweroff -i || true
+        sudo -n /sbin/shutdown -h now || sudo -n /sbin/poweroff || sudo -n systemctl poweroff -i || true
     else
         echo "[$(date)] [Server Mode] System remains running (zero auto-shutdown)."
     fi
 }
-trap cleanup EXIT ERR INT TERM
+trap cleanup EXIT
+trap 'exit 130' INT TERM
 
 if [ -d "$HOME/nnUNet_preprocessed/Dataset501_BreastDCE_ISPY2/nnUNetPlans_3d_fullres" ]; then
     PREPROCESSED_DIR="$HOME/nnUNet_preprocessed/Dataset501_BreastDCE_ISPY2"
@@ -111,8 +126,15 @@ if [ -f "$SCRIPT_DIR/safety_guard.py" ] && { [ "${AUTO_SHUTDOWN:-0}" = "1" ] || 
     echo "[$(date)] [Layer 2 Guard] Watchdog started with PID $GUARD_PID monitoring PID $TRAIN_PID"
 fi
 
+set +e
 wait $TRAIN_PID
 TRAIN_EXIT=$?
+set -e
+TRAIN_PID=""
+if [ -n "$GUARD_PID" ] && kill -0 "$GUARD_PID" 2>/dev/null; then
+    kill "$GUARD_PID" 2>/dev/null || true
+    GUARD_PID=""
+fi
 echo "[$(date)] nnUNetv2_train finished with exit code $TRAIN_EXIT"
 if [ $TRAIN_EXIT -ne 0 ]; then
     exit $TRAIN_EXIT
