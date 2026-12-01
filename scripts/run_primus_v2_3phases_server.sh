@@ -123,6 +123,7 @@ if [ "$NUM_EPOCHS" -ge 200 ]; then
         --fold 0 \
         --patch_size 192 192 64 \
         --model_id S \
+        --checkpoint checkpoint_latest.pth \
         --num_workers 4 || echo "Evaluation warning: Check validation logs"
 fi
 

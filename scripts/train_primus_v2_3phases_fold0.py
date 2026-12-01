@@ -291,6 +291,18 @@ def main():
     os.makedirs(args.output_dir, exist_ok=True)
     log_file = os.path.join(args.output_dir, "train.log")
 
+    # Fixed CPU Thread Allocation for node1 (Intel i9-7900X): strictly 4 threads
+    torch.set_num_threads(4)
+    if os.environ.get("GCP_CLOUD_INSTANCE") != "1":
+        torch.backends.cudnn.enabled = False
+        torch.backends.cudnn.benchmark = False
+    torch.backends.cudnn.allow_tf32 = True
+    if hasattr(torch, "set_num_interop_threads"):
+        try:
+            torch.set_num_interop_threads(2)
+        except RuntimeError:
+            pass
+
     def log_print(msg):
         ts = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
         formatted = f"[{ts}] {msg}"
@@ -403,10 +415,21 @@ def main():
                             img_h = blosc2.open(b2nd_path)
                             seg_h = blosc2.open(os.path.join(args.prep_dir, f"{cid}_seg.b2nd"))
                             val_arr = np.empty((3, *img_h.shape[1:]), dtype=np.float32)
-                            for c in range(3):
-                                val_arr[c] = img_h[c]
+                            try:
+                                for c in range(3):
+                                    val_arr[c] = img_h[c]
+                            except RuntimeError:
+                                for c in range(3):
+                                    for z in range(img_h.shape[3]):
+                                        val_arr[c, :, :, z] = img_h[c, :, :, z]
                             val_img = torch.from_numpy(val_arr).unsqueeze(0).to(device)
-                            val_lbl = (np.array(seg_h[0], dtype=np.int16) > 0).astype(np.uint8)
+                            try:
+                                val_lbl = (np.array(seg_h[0], dtype=np.int16) > 0).astype(np.uint8)
+                            except RuntimeError:
+                                seg_buf = np.empty(seg_h.shape[1:], dtype=np.int16)
+                                for z in range(seg_h.shape[3]):
+                                    seg_buf[:, :, z] = seg_h[0, :, :, z]
+                                val_lbl = (seg_buf > 0).astype(np.uint8)
                         elif os.path.exists(npy_path):
                             case_data = np.load(npy_path, mmap_mode="r")
                             val_img = torch.from_numpy(case_data[:3].astype(np.float32)).unsqueeze(0).to(device)
@@ -469,6 +492,8 @@ def main():
                 "optimizer_state_dict": optimizer.state_dict(),
                 "scaler_state_dict": scaler.state_dict(),
                 "best_val_dice": best_val_dice,
+                "args": vars(args),
+                "model_name": f"PrimusV2-{args.model_id}",
                 "progress_history": progress_history,
             }
             torch.save(checkpoint_data, checkpoint_latest)
