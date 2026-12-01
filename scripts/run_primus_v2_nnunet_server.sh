@@ -84,8 +84,8 @@ python3 "$SCRIPT_DIR/add_trainer_primus_200epochs.py"
 
 echo "=== STEP 2: LAUNCH nnUNetv2_train (200 EPOCHS, FULL DA, CHECKPOINT_FINAL) ==="
 EXTRA_FLAGS=""
-if [ -f "$RESULTS_DIR/checkpoint_latest.pth" ]; then
-    echo "Found existing checkpoint_latest.pth. Resuming with --c..."
+if [ -f "$RESULTS_DIR/checkpoint_latest.pth" ] || [ -f "$RESULTS_DIR/checkpoint_best.pth" ]; then
+    echo "Found existing checkpoint in $RESULTS_DIR. Resuming with --c..."
     EXTRA_FLAGS="--c"
 fi
 

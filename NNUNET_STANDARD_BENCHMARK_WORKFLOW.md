@@ -131,5 +131,9 @@ flowchart TD
    - Tắt `pin_memory=False` trong `NonDetMultiThreadedAugmenter` để tránh `RuntimeError: CUDA error: invalid argument` ở `Thread-2` trên `node1`.
 4. **An toàn C-Blosc2 (`.b2nd`)**:
    - `export BLOSC_PREFETCH=0` và `blosc2.set_nthreads(1)` trong worker.
-   - Giải nén `.b2nd` **tuần tự từng pha** (có fallback `[:, ..., z]`) trước `crop_and_pad_nd` để loại bỏ `RuntimeError: Error while getting the buffer`, kèm `try...except` tự loại ca lỗi thầm lặng nếu có.
+   - Giải nén `.b2nd` **tuần tự từng pha** (hỗ trợ cả `load_case()` 3 hoặc 4 phần tử, có fallback `[:, ..., z]`) ngay trên `self.dataset_class` (kèm gọi `infer_dataset_class`) để bảo vệ **cả `get_dataloaders()` lẫn `perform_actual_validation()`**, kèm `try...except` tự loại ca lỗi thầm lặng nếu có.
+5. **Chống mất tiến độ khi `node1` sập (Checkpoint & Auto-Resume)**:
+   - Đặt **`self.save_every = 10`** (hoặc `5` cho model nặng như `MedNeXt-L`) trong `__init__` thay cho mặc định `50` của `nnU-Net` (ghi đè `checkpoint_latest.pth` tại chỗ, tốn `0 MB` ổ đĩa thêm).
+   - Script `.sh` luôn kiểm tra `[ -f "$RESULTS_DIR/checkpoint_latest.pth" ] || [ -f "$RESULTS_DIR/checkpoint_best.pth" ]` để tự động nối cờ `--c` cho `nnUNetv2_train`.
+
 

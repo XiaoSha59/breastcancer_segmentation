@@ -348,3 +348,41 @@ Trong giai đoạn kiểm thử mô hình (Inference trên 197 ca Validation):
 * Cơ chế bảo vệ 2 lớp:
   1. File `scripts/nnUNetResEncUNetLPlans.json`: gán cố định `"batch_size": 2`.
   2. Trainer `nnUNetTrainer_3phases_200epochs`: trong `__init__`, tự động kiểm tra và cưỡng chế `batch_size <= 2` bất kể file plan nạp vào có giá trị nào.
+
+---
+
+### 9.8. 🛡️ Bọc An Toàn `nnU-Net v2` Trên `node1` & Cơ Chế Checkpoint / Auto-Resume
+
+Khi bọc các kiến trúc SOTA (`PrimusV2-S`, `MedNeXt-L k3`, `U-Mamba Bot`, `SegMamba`, `SwinUNETR v2`) thành subclass của `nnUNetTrainer` để chạy trực tiếp trong `nnUNetv2_train` trên server `node1` (PyTorch 2.6 + RTX 4090 + mạng `.b2nd`), bắt buộc phải tích hợp đồng bộ **5 lớp bảo vệ sau**:
+
+#### 1. Chống lỗi CUDA Thread ở DataLoader (`pin_memory=False`)
+* **Sự cố thực tế:** `NonDetMultiThreadedAugmenter` mặc định bật `pin_memory=True` khi chạy CUDA, gây lỗi `RuntimeError: CUDA error: invalid argument` tại `Thread-2 (results_loop)` trên PyTorch 2.6 của `node1`.
+* **Giải pháp:** Bọc lớp con `_NoPinAugmenter(NonDetMultiThreadedAugmenter)` trong `get_dataloaders()` để ép `pin_memory=False`.
+
+#### 2. Chống lỗi C-Blosc2 Buffer ở cả lúc Train lẫn Full Validation (`perform_actual_validation`)
+* **Sự cố thực tế:** `nnUNetDatasetBlosc2` bật mặc định `BLOSC_PREFETCH=4` trong mỗi worker và gọi `crop_and_pad_nd(data, bbox, 0)` (khi train) hoặc `data[:]` (khi `perform_actual_validation()`) cắt trực tiếp 5 kênh từ `.b2nd`, dẫn tới `RuntimeError: Error while getting the buffer`.
+* **Giải pháp 3 tầng:**
+  1. Khóa `export BLOSC_PREFETCH=0` ở bash + `blosc2.set_nthreads(1)` trong worker.
+  2. Trong `initialize()`, gọi `infer_dataset_class(...)` nếu `self.dataset_class is None` rồi bọc bằng `_SafeBlosc2Dataset` để giải nén `.b2nd` **tuần tự từng pha** (kèm fallback theo từng lát `[:, ..., z]`), hỗ trợ cả `load_case()` trả về 3 hoặc 4 phần tử. Việc bọc ngay trên `self.dataset_class` bảo vệ **cả `get_dataloaders()` lẫn `perform_actual_validation()`**.
+  3. Bọc `generate_train_batch()` và `load_case()` trong `try...except`: nếu một ca `.b2nd` trên đĩa hỏng thực sự thì tự loại thầm lặng (`identifiers.remove(identifier)`) và lấy batch khác.
+
+#### 3. Các khóa an toàn nền tảng bắt buộc trên `node1`
+* `export nnUNet_compile=False`, `export TORCH_CUDNN_V8_API_ENABLED=0`, `export OMP_NUM_THREADS=1`, `export nnUNet_n_proc_DA=4`.
+* Tắt `cuDNN` (`cudnn.enabled = False`, `benchmark = False`, `allow_tf32 = True`) ở cấp module và các hook `nnUNetTrainer`.
+* Khai báo tường minh chữ ký `__init__(self, plans: dict, configuration: str, fold: int, dataset_json: dict, device=...)` (tuyệt đối không dùng `*args, **kwargs` để tránh `KeyError: 'args'`).
+
+#### 4. Cơ chế Lưu Checkpoint Thường Xuyên (`save_every`) & Auto-Resume (`--c`) Chống Sập Server
+* **Vấn đề mặc định của `nnU-Net v2`:** `nnUNetTrainer` đặt **`self.save_every = 50`**, tức là chỉ ghi `checkpoint_latest.pth` sau mỗi 50 epoch (`Epoch 49, 99, 149`). Nếu máy chủ `node1` sập/treo/rớt điện ở Epoch 45 hoặc Epoch 95 (hoặc với model nặng như `MedNeXt-L`), tiến trình mất trắng hàng chục giờ GPU.
+* **Quy chuẩn bắt buộc cho mọi custom `nnUNetTrainer`:**
+  * Đặt **`self.save_every = 10`** (hoặc **`self.save_every = 5`** với các model nặng như `MedNeXt-L k3` ~11–18 phút/epoch).
+  * Vì `checkpoint_latest.pth` ghi đè tại chỗ (in-place), việc lưu mỗi 5–10 epoch **tốn `0 MB` ổ đĩa phát sinh** nhưng đảm bảo nếu `node1` sập bất ngờ chỉ mất tối đa 5–10 epoch.
+* **Auto-Resume trong script `.sh`:**
+  ```bash
+  EXTRA_FLAGS=""
+  if [ -f "$RESULTS_DIR/checkpoint_latest.pth" ] || [ -f "$RESULTS_DIR/checkpoint_best.pth" ]; then
+      EXTRA_FLAGS="--c"
+  fi
+  nnUNetv2_train 501 3d_fullres 0 -tr <TrainerName> -p <PlansName> $EXTRA_FLAGS
+  ```
+  Cờ `--c` của `nnU-Net v2` tự động chọn checkpoint có epoch cao hơn giữa `checkpoint_latest.pth` và `checkpoint_best.pth` để huấn luyện nối tiếp mượt mà.
+
