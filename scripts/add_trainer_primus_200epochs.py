@@ -47,6 +47,7 @@ class nnUNet_PrimusV2S_Trainer_200epochs(nnUNet_PrimusV2S_Trainer):
 
         super().__init__(plans, configuration, fold, dataset_json, device)
         self.num_epochs = 200
+        self.warmup_duration_whole_net = 10
 
     def initialize(self):
         torch.backends.cudnn.enabled = False
