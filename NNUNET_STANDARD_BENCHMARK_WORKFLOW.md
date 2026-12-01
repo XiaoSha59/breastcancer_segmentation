@@ -84,9 +84,11 @@ flowchart TD
 | **ResEnc-UNet L** | `nnUNetResEncUNetLPlans` (`256×256×80`, `bs=3`) | `nnUNetTrainer_200epochs` | `ResidualEncoderUNet` | `SGD(lr=1e-2, mom=0.99, wd=3e-5, nesterov=True)` + `PolyLR` | DS: `True`, Clip: `12` |
 | **U-Mamba Bot** | `nnUNetPlans` (`192×192×64`, `bs=2`) | `nnUNetTrainerUMambaBot_200epochs` | `UMambaBot` | `SGD(lr=1e-2, mom=0.99, wd=3e-5, nesterov=True)` + `PolyLR` | DS: `True`, Clip: `12` |
 | **PrimusV2-S** | `nnUNetPlans` (`192×192×64`, `bs=2`) | `nnUNet_PrimusV2S_Trainer_200epochs` *(kế thừa `nnUNet_PrimusV2S_Trainer`)* | `PrimusV2S` (MRD + Transformer) | `AdamW(lr=3e-4, wd=5e-2, betas=(0.9, 0.98))` + `Lin_incr_LRScheduler` (`10` epochs = 5%) + `PolyLRScheduler_offset` | DS: `False`, Clip: `1` |
+| **MedNeXt-L k3** | `nnUNetPlans` (`192×192×64`, `bs=2`) | `nnUNetTrainer_MedNeXt_L_k3_200epochs` *(nguyên bản `MIC-DKFZ/MedNeXt`)* | `MedNeXt-L` (`61.78M`, `exp_r=[3,4,8..8,4,3]`) | `AdamW(lr=1e-3, wd=3e-5, eps=1e-4)` + `PolyLRScheduler` | DS: `True` (5 scales), Clip: `12` |
+| **SwinUNETR V2** | `nnUNetPlans` (`192×192×64`, `bs=2`) | `nnUNetTrainer_SwinUNETR_V2_200epochs` *(nguyên bản MONAI `use_v2=True`)* | `SwinUNETR` (`73.71M`, `mergingv2`, `feature_size=48`) | `AdamW(lr=5e-4, wd=3e-5, eps=1e-4)` + `PolyLRScheduler` *(theo nnU-Net Revisited & Primus A.2 #5)* | DS: `False`, Clip: `12` |
 
-> **Ghi chú về các mô hình đang chạy script standalone (`MedNeXt-L k3`, `SwinUNETR v2`, `SegMamba`):**
-> Hiện tại các script standalone mới chỉ dùng **Random 3D Flip + Random Crop 33% fg** (thiếu 7 phép DA còn lại của `get_training_transforms`). Để đạt chuẩn công bằng tuyệt đối theo *nnU-Net Revisited* & *Primus* Table 7, các mô hình này cũng cần được bọc thành subclass của `nnUNetTrainer` (như cách đã làm với `PrimusV2-S`).
+> **Ghi chú về các mô hình đang chạy script standalone (`SegMamba`):**
+> Hiện tại `SegMamba` vẫn đang dùng script standalone (thiếu 7 phép DA và thiếu `bimamba_type="v3"`). Để đạt chuẩn công bằng tuyệt đối theo *nnU-Net Revisited* & *Primus* Table 7, cần bọc tiếp thành subclass của `nnUNetTrainer` như `PrimusV2-S`, `MedNeXt-L k3` và `SwinUNETR V2`.
 
 ---
 

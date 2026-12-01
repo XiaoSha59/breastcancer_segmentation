@@ -21,58 +21,23 @@ import shutil
 TRAINER_CODE = '''import os
 os.environ["nnUNet_compile"] = "False"
 os.environ["BLOSC_PREFETCH"] = "0"
-import numpy as np
 import torch
 from torch._dynamo import OptimizedModule
 from torch.nn.parallel import DistributedDataParallel as DDP
 
-def _enforce_cudnn_policy():
-    if os.environ.get("GCP_CLOUD_INSTANCE") == "1":
-        torch.backends.cudnn.enabled = True
-        torch.backends.cudnn.benchmark = True
-    else:
-        torch.backends.cudnn.enabled = False
-        torch.backends.cudnn.benchmark = False
-    torch.backends.cudnn.allow_tf32 = True
+from nnunet_safeguards import (
+    build_safe_dataloaders,
+    enforce_cudnn_policy,
+    enforce_plans_config,
+    make_safe_dataset_cls,
+)
 
-_enforce_cudnn_policy()
+enforce_cudnn_policy()
 
 from nnunet_mednext.network_architecture.mednextv1.create_mednext_v1 import create_mednext_v1
 from nnunetv2.training.lr_scheduler.polylr import PolyLRScheduler
 from nnunetv2.training.nnUNetTrainer.nnUNetTrainer import nnUNetTrainer
 from nnunetv2.utilities.plans_handling.plans_handler import ConfigurationManager, PlansManager
-
-
-def _safe_unpack_blosc2(arr):
-    if arr is None or isinstance(arr, np.ndarray):
-        return arr
-    out = np.empty(arr.shape, dtype=arr.dtype)
-    for ch in range(arr.shape[0]):
-        try:
-            out[ch] = arr[ch]
-        except Exception:
-            for z in range(arr.shape[-1]):
-                out[ch, ..., z] = arr[ch, ..., z]
-    return out
-
-
-def _make_safe_dataset_cls(base_cls):
-    class _SafeBlosc2Dataset(base_cls):
-        def load_case(self, identifier):
-            try:
-                res = super().load_case(identifier)
-                data = _safe_unpack_blosc2(res[0])
-                seg = _safe_unpack_blosc2(res[1])
-                seg_prev = _safe_unpack_blosc2(res[2]) if len(res) > 2 and res[2] is not None else None
-                if len(res) == 3:
-                    return data, seg, seg_prev
-                return (data, seg, seg_prev, *res[3:])
-            except Exception:
-                if hasattr(self, "identifiers") and identifier in self.identifiers and len(self.identifiers) > 1:
-                    self.identifiers.remove(identifier)
-                raise
-    _SafeBlosc2Dataset.__name__ = f"Safe_{base_cls.__name__}"
-    return _SafeBlosc2Dataset
 
 
 class nnUNetTrainer_MedNeXt_L_k3_200epochs(nnUNetTrainer):
@@ -92,16 +57,8 @@ class nnUNetTrainer_MedNeXt_L_k3_200epochs(nnUNetTrainer):
         dataset_json: dict,
         device: torch.device = torch.device("cuda"),
     ):
-        _enforce_cudnn_policy()
-
-        if "configurations" in plans and configuration in plans["configurations"]:
-            plans = dict(plans)
-            plans["configurations"] = dict(plans["configurations"])
-            cfg = dict(plans["configurations"][configuration])
-            cfg["batch_size"] = 2
-            cfg["patch_size"] = [192, 192, 64]
-            plans["configurations"][configuration] = cfg
-
+        enforce_cudnn_policy()
+        plans = enforce_plans_config(plans, configuration, batch_size=2, patch_size=[192, 192, 64])
         super().__init__(plans, configuration, fold, dataset_json, device)
         self.initial_lr = 1e-3
         self.num_epochs = 200
@@ -109,13 +66,13 @@ class nnUNetTrainer_MedNeXt_L_k3_200epochs(nnUNetTrainer):
         self.enable_deep_supervision = True
 
     def initialize(self):
-        _enforce_cudnn_policy()
+        enforce_cudnn_policy()
         super().initialize()
-        _enforce_cudnn_policy()
+        enforce_cudnn_policy()
         if self.dataset_class is None:
             from nnunetv2.training.dataloading.nnunet_dataset import infer_dataset_class
             self.dataset_class = infer_dataset_class(self.preprocessed_dataset_folder)
-        self.dataset_class = _make_safe_dataset_cls(self.dataset_class)
+        self.dataset_class = make_safe_dataset_cls(self.dataset_class)
 
     def _get_deep_supervision_scales(self):
         if self.enable_deep_supervision:
@@ -161,51 +118,22 @@ class nnUNetTrainer_MedNeXt_L_k3_200epochs(nnUNetTrainer):
         return optimizer, lr_scheduler
 
     def get_dataloaders(self):
-        import nnunetv2.training.nnUNetTrainer.nnUNetTrainer as base_trainer_mod
-        orig_aug_cls = base_trainer_mod.NonDetMultiThreadedAugmenter
-        orig_dl_cls = base_trainer_mod.nnUNetDataLoader
-
-        class _NoPinAugmenter(orig_aug_cls):
-            def __init__(self, *args, **kwargs):
-                kwargs["pin_memory"] = False
-                super().__init__(*args, **kwargs)
-
-        class _SafeNNUNetDataLoader(orig_dl_cls):
-            def generate_train_batch(self):
-                try:
-                    import blosc2
-                    blosc2.set_nthreads(1)
-                except Exception:
-                    pass
-                for _ in range(20):
-                    try:
-                        return super().generate_train_batch()
-                    except (RuntimeError, OSError):
-                        pass
-                return super().generate_train_batch()
-
-        base_trainer_mod.NonDetMultiThreadedAugmenter = _NoPinAugmenter
-        base_trainer_mod.nnUNetDataLoader = _SafeNNUNetDataLoader
-        try:
-            return super().get_dataloaders()
-        finally:
-            base_trainer_mod.NonDetMultiThreadedAugmenter = orig_aug_cls
-            base_trainer_mod.nnUNetDataLoader = orig_dl_cls
+        return build_safe_dataloaders(super().get_dataloaders)
 
     def on_train_start(self):
         super().on_train_start()
-        _enforce_cudnn_policy()
+        enforce_cudnn_policy()
 
     def on_train_epoch_start(self):
         super().on_train_epoch_start()
-        _enforce_cudnn_policy()
+        enforce_cudnn_policy()
 
     def train_step(self, batch: dict) -> dict:
-        _enforce_cudnn_policy()
+        enforce_cudnn_policy()
         return super().train_step(batch)
 
     def validation_step(self, batch: dict) -> dict:
-        _enforce_cudnn_policy()
+        enforce_cudnn_policy()
         return super().validation_step(batch)
 '''
 
@@ -216,11 +144,16 @@ def main():
 
     script_dir = os.path.dirname(os.path.abspath(__file__))
     src_pkg = os.path.join(script_dir, "nnunet_mednext")
+    src_helper = os.path.join(script_dir, "nnunet_safeguards.py")
     site_packages = os.path.dirname(os.path.dirname(nnunetv2.__file__))
     dst_pkg = os.path.join(site_packages, "nnunet_mednext")
+    dst_helper = os.path.join(site_packages, "nnunet_safeguards.py")
 
     if not os.path.isdir(src_pkg):
         raise FileNotFoundError(f"Missing official nnunet_mednext source package at {src_pkg}")
+
+    shutil.copy2(src_helper, dst_helper)
+    print(f"Installed nnunet_safeguards.py to: {dst_helper}")
 
     if os.path.exists(dst_pkg):
         shutil.rmtree(dst_pkg)
