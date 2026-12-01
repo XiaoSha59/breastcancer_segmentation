@@ -1,0 +1,107 @@
+# Quy Trình Chuẩn Benchmark 3D Segmentation Theo Khung `nnU-Net v2`
+
+Tài liệu này mô tả đầy đủ quy trình 6 bước chuẩn hóa theo mã nguồn chính thức [`MIC-DKFZ/nnUNet`](https://github.com/MIC-DKFZ/nnUNet) (`nnUNetTrainer.py`, `nnUNetTrainer_warmup.py`, `primus_trainers.py`, `run_training.py`) và hai bài báo nền tảng **nnU-Net Revisited (MICCAI 2024)** & **Primus (TMLR 2026)**, áp dụng cho bộ dữ liệu `Dataset501_BreastDCE_ISPY2` (I-SPY2 Breast DCE-MRI, 5 pha).
+
+> **Nguyên tắc vàng:** Để so sánh công bằng giữa các kiến trúc (CNN, Residual CNN, Mamba, Transformer), toàn bộ mô hình phải dùng chung **Dữ liệu đã preprocess, Split, Data Loader, Full Online Data Augmentation, Loss và Engine Validation**. Chỉ thay đổi **Kiến trúc mạng** (và bộ Optimizer/LR Schedule riêng nếu kiến trúc đó bắt buộc theo paper gốc, như `AdamW + Warmup` cho Transformer `Primus`).
+
+---
+
+## 1. Sơ đồ tổng thể 6 bước
+
+```mermaid
+flowchart TD
+    S1["Bước 1: Dataset Conversion (nnUNet_raw)<br/>5 pha DCE-MRI (0000..0004) + Nhãn 0/1"] --> S2["Bước 2: Fingerprinting & Preprocessing (CHẠY 1 LẦN)<br/>Sinh nnUNetPlans.json / nnUNetResEncUNetLPlans.json<br/>Tái sử dụng chung data_identifier: nnUNetPlans_3d_fullres (.b2nd)"]
+    S2 --> S3["Bước 3: Cố định 5-Fold Split (CHẠY 1 LẦN)<br/>splits_final.json: Fold 0 = 785 train / 197 val"]
+    S3 --> S4["Bước 4: Training (nnUNetv2_train)<br/>GIỐNG HỆT: 200 epochs x 250 steps, 33% fg, Full 8 phép Online DA, DC+CE<br/>THAY THẾ: Trainer (-tr) & Plans (-p) theo từng kiến trúc"]
+    S4 --> S5["Bước 5: Validation (perform_actual_validation)<br/>GIỐNG HỆT: checkpoint_final.pth, 3D sliding-window + Gaussian + mirror TTA"]
+    S5 --> S6["Bước 6: Paper Metrics & Thống kê<br/>Mean Dice, Median Dice, HD95, ASSD + Wilcoxon + 95% Bootstrap CI"]
+```
+
+---
+
+## 2. Chi tiết từng bước: Cái gì GIỐNG HỆT vs Cái gì THAY THẾ
+
+### Bước 1: Chuẩn hóa dữ liệu thô (`nnUNet_raw`) — **GIỐNG HỆT 100%**
+- Thư mục: `nnUNet_raw/Dataset501_BreastDCE_ISPY2/`
+- Mỗi ca bệnh gồm 5 file đầu vào (`_0000.nii.gz` đến `_0004.nii.gz`, tương ứng 5 pha DCE-MRI) và 1 file nhãn nhị phân (`0`: nền, `1`: khối u).
+- Thông tin mô tả nằm trong `dataset.json`.
+
+---
+
+### Bước 2: Fingerprinting, Planning & Preprocessing — **GIỐNG HỆT BỘ `.b2nd` (CHẠY 1 LẦN)**
+- Lệnh gốc: `nnUNetv2_plan_and_preprocess -d 501 -c 3d_fullres` (hoặc `-pl nnUNetPlannerResEncL` để sinh thêm plans cho `ResEnc-L`).
+- `nnU-Net` tự trích xuất *Data Fingerprint* (median shape, phân bố spacing, phân bố cường độ) và tạo file kế hoạch trong `nnUNet_preprocessed/Dataset501_BreastDCE_ISPY2/`:
+
+| Thông số Plans | `nnUNetPlans.json` (Default) | `nnUNetResEncUNetLPlans.json` (ResEnc-L) |
+| :--- | :--- | :--- |
+| `data_identifier` | **`nnUNetPlans_3d_fullres`** | **`nnUNetPlans_3d_fullres`** *(tái sử dụng chung 100%)* |
+| `spacing` | `[1.0, 1.0, 1.0]` | `[1.0, 1.0, 1.0]` |
+| `normalization_schemes` | `ZScoreNormalization` (cả 5 kênh) | `ZScoreNormalization` (cả 5 kênh) |
+| `resampling_fn_data / seg` | `resample_data_or_seg_to_shape` | `resample_data_or_seg_to_shape` |
+| `patch_size` | `[192, 192, 64]` | `[256, 256, 80]` |
+| `batch_size` | `2` | `3` |
+
+> **Lưu ý quan trọng:** Vì cả 2 file plans đều trỏ về cùng `data_identifier = "nnUNetPlans_3d_fullres"`, toàn bộ ~64GB file `.b2nd` đã tiền xử lý **chỉ cần tạo 1 lần duy nhất** và dùng lại cho tất cả mọi mô hình. Khi cần thêm plans mới (`nnUNetPlans.json`), chỉ chạy `nnUNetv2_plan_experiment` (~15 giây), **không bao giờ preprocess lại dữ liệu**.
+
+---
+
+### Bước 3: Cố định tập Train / Validation (`splits_final.json`) — **GIỐNG HỆT 100%**
+- File: `nnUNet_preprocessed/Dataset501_BreastDCE_ISPY2/splits_final.json`
+- Fold 0 cố định: **785 ca train / 197 ca validation**.
+- **Quy tắc bắt buộc:** Tuyệt đối không sinh lại `splits_final.json`; mọi script trước khi train đều phải sao lưu/kiểm tra file này để đảm bảo 100% mô hình chạy trên cùng tập dữ liệu.
+
+---
+
+### Bước 4: Huấn luyện (`nnUNetv2_train`) — **Phần dùng chung vs Phần thay thế**
+
+#### A. Những thành phần GIỐNG HỆT 100% giữa mọi mô hình (`nnUNetTrainer`)
+1. **DataLoader & Sampling (`get_dataloaders`, `nnUNetDataLoader`)**:
+   - `250` iterations / epoch.
+   - `oversample_foreground_percent = 0.33` (33.3% patch bắt buộc chứa vùng u).
+   - Cắt vùng đệm tạm `initial_patch_size` lớn hơn `patch_size` trên CPU để khi xoay/scale 3D không bị mất góc đen, sau đó crop đúng kích thước `patch_size` đưa vào GPU.
+2. **Full 8 phép Online Data Augmentation (`get_training_transforms` qua `NonDetMultiThreadedAugmenter`)**:
+   - `SpatialTransform`: `p_rotation=0.2`, `p_scaling=0.2` (`(0.7, 1.4)`), `p_elastic_deform=0`.
+   - `GaussianNoiseTransform`: `variance=(0, 0.1)`, `p=0.1`.
+   - `GaussianBlurTransform`: `blur_sigma=(0.5, 1.0)`, `p=0.2`.
+   - `MultiplicativeBrightnessTransform`: `(0.75, 1.25)`, `p=0.15`.
+   - `ContrastTransform`: `(0.75, 1.25)`, `p=0.15`.
+   - `SimulateLowResolutionTransform`: `scale=(0.5, 1.0)`, `p=0.25`.
+   - `GammaTransform` (đảo dấu): `(0.7, 1.5)`, `p=0.1`.
+   - `GammaTransform` (bình thường): `(0.7, 1.5)`, `p=0.3`.
+   - `MirrorTransform` (3D flip theo `mirror_axes`).
+3. **Hàm mất mát & Precision**: `DC_and_CE_loss` (Dice + Cross-Entropy) kết hợp AMP mixed precision.
+4. **Ngân sách huấn luyện chuẩn hóa**: `num_epochs = 200` (chuẩn hóa từ 1000 epochs của nnU-Net gốc để so sánh công bằng).
+5. **Cấu hình an toàn trên `node1` (PyTorch 2.6 + RTX 4090)**:
+   - `export nnUNet_compile=False`, `export OMP_NUM_THREADS=1`, `export nnUNet_n_proc_DA=4` (hoặc `8`).
+   - `torch.backends.cudnn.enabled = False`, `benchmark = False`, `allow_tf32 = True`.
+   - Nếu chạy `NonDetMultiThreadedAugmenter` gặp lỗi `pin_memory` (`CUDA error: invalid argument` ở thread nền trên `node1`), tắt `pin_memory=False` trong `get_dataloaders()` (không ảnh hưởng DA hay mô hình).
+
+#### B. Những thành phần THAY THẾ theo từng kiến trúc (`-tr` và `-p`)
+
+| Mô hình | Plans (`-p`) | Trainer (`-tr`) | Kiến trúc mạng | Optimizer & LR Schedule | Deep Supervision & Grad Clip |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **Standard 3D nnU-Net** | `nnUNetPlans` (`192×192×64`, `bs=2`) | `nnUNetTrainer_200epochs` | `PlainConvUNet` | `SGD(lr=1e-2, mom=0.99, wd=3e-5, nesterov=True)` + `PolyLR` | DS: `True`, Clip: `12` |
+| **ResEnc-UNet L** | `nnUNetResEncUNetLPlans` (`256×256×80`, `bs=3`) | `nnUNetTrainer_200epochs` | `ResidualEncoderUNet` | `SGD(lr=1e-2, mom=0.99, wd=3e-5, nesterov=True)` + `PolyLR` | DS: `True`, Clip: `12` |
+| **U-Mamba Bot** | `nnUNetPlans` (`192×192×64`, `bs=2`) | `nnUNetTrainerUMambaBot_200epochs` | `UMambaBot` | `SGD(lr=1e-2, mom=0.99, wd=3e-5, nesterov=True)` + `PolyLR` | DS: `True`, Clip: `12` |
+| **PrimusV2-S** | `nnUNetPlans` (`192×192×64`, `bs=2`) | `nnUNet_PrimusV2S_Trainer_200epochs` *(kế thừa `nnUNet_PrimusV2S_Trainer`)* | `PrimusV2S` (MRD + Transformer) | `AdamW(lr=3e-4, wd=5e-2, betas=(0.9, 0.98))` + `Lin_incr_LRScheduler` (`10` epochs = 5%) + `PolyLRScheduler_offset` | DS: `False`, Clip: `1` |
+
+> **Ghi chú về các mô hình đang chạy script standalone (`MedNeXt-L k3`, `SwinUNETR v2`, `SegMamba`):**
+> Hiện tại các script standalone mới chỉ dùng **Random 3D Flip + Random Crop 33% fg** (thiếu 7 phép DA còn lại của `get_training_transforms`). Để đạt chuẩn công bằng tuyệt đối theo *nnU-Net Revisited* & *Primus* Table 7, các mô hình này cũng cần được bọc thành subclass của `nnUNetTrainer` (như cách đã làm với `PrimusV2-S`).
+
+---
+
+### Bước 5: Validation chuẩn (`perform_actual_validation`) — **GIỐNG HỆT 100%**
+- Trong `run_training.py`, sau khi `nnunet_trainer.run_training()` kết thúc epoch 200, hệ thống tự động gọi `nnunet_trainer.perform_actual_validation()`.
+- **Checkpoint mặc định:** **`checkpoint_final.pth`** (trạng thái cuối epoch 200; chỉ dùng `checkpoint_best` nếu truyền thêm `--val_best`).
+- **Cơ chế suy luận:** 3D Sliding-window trên toàn bộ `197` ca validation Fold 0 với Gaussian weighting và mirror TTA, xuất mask dự đoán `.nii.gz` và `summary.json` vào thư mục `validation/`.
+- **Không dùng ensemble / postprocessing chọn lọc** khi so sánh từng kiến trúc đơn lẻ (đúng chuẩn bảng benchmark trong *nnU-Net Revisited* và *Primus* Table 7).
+
+---
+
+### Bước 6: Trích xuất 4 Paper Metrics & Kiểm định thống kê — **GIỐNG HỆT 100%**
+- Chạy `scripts/compute_paper_metrics.py` trên thư mục kết quả `fold_0` để tính thống nhất 4 chỉ số trên toàn bộ 197 ca validation:
+  1. **Mean Dice** (`± std`)
+  2. **Median Dice**
+  3. **HD95 (mm)**
+  4. **ASSD (mm)**
+- Khi hoàn tất toàn bộ các mô hình, chạy kiểm định **Wilcoxon signed-rank test** (so sánh từng cặp trên per-case CSV của 197 ca), **95% Bootstrap Confidence Interval**, kèm bảng **VRAM đỉnh & GPU hours**.
