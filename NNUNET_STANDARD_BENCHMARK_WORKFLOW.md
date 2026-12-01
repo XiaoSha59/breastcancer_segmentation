@@ -105,3 +105,31 @@ flowchart TD
   3. **HD95 (mm)**
   4. **ASSD (mm)**
 - Khi hoàn tất toàn bộ các mô hình, chạy kiểm định **Wilcoxon signed-rank test** (so sánh từng cặp trên per-case CSV của 197 ca), **95% Bootstrap Confidence Interval**, kèm bảng **VRAM đỉnh & GPU hours**.
+
+---
+
+## 3. Checklist chuẩn chỉnh trên máy trường `node1` (Tổng hợp từ toàn bộ tài liệu `.md` dự án)
+
+Áp dụng thống nhất cho `PrimusV2-S` và 4 trainer `nnUNetv2` tiếp theo (`MedNeXt-L k3`, `U-Mamba Bot`, `SegMamba`, `SwinUNETR v2`), tuân thủ `AGENTS.md`, `UNIVERSITY_SERVER_GUIDE.md`, `3D_UNET_BEST_PRACTICES.md` và `BLOSC2_BUFFER_INCIDENT_REPORT.md`:
+
+### A. Trước khi chạy (Pre-flight)
+1. **Không dùng `git` và không dùng Jupyter (`.ipynb`) trên `node1`**: đồng bộ script từ `main` qua `curl -fsSL` hoặc `scp`, chỉ chạy file `.sh/.py` trong `tmux`, kích hoạt `source ~/breast_env/bin/activate` (không dùng `conda`).
+2. **Kiểm tra tài nguyên**:
+   - `nvidia-smi`: chỉ chạy trên card trống (`MEM_USED < 2500 MiB`), chỉ định rõ `CUDA_VISIBLE_DEVICES`.
+   - `df -h .` & `free -h`: đảm bảo ổ đĩa dư buffer an toàn, không nhân bản 64GB `.b2nd`, tuyệt đối không chạy lệnh dọn ổ (`rm`/`clean`/`purge`) ngoài thư mục dự án, không cài đặt auto-shutdown (`Zero auto-shutdown`).
+3. **Bảo toàn dữ liệu & Split**: xác nhận đúng `nnUNetPlans_3d_fullres` (`.b2nd`) và `splits_final.json` (`785 train / 197 val`).
+
+### B. Bên trong mọi `nnUNetTrainer` & script chạy trên `node1`
+1. **Chống lỗi cuDNN & JIT trên PyTorch 2.6 + RTX 4090**:
+   - Bash: `export nnUNet_compile=False`, `export TORCH_CUDNN_V8_API_ENABLED=0`.
+   - Python (ở cấp module và các hook `__init__`, `initialize`, `on_train_start`, `on_train_epoch_start`, `train_step`, `validation_step`):
+     `torch.backends.cudnn.enabled = False`, `benchmark = False`, `allow_tf32 = True`.
+2. **Tránh bẫy reflection `KeyError: 'args'` của `nnUNetTrainer`**:
+   - Khai báo tường minh chữ ký `__init__(self, plans: dict, configuration: str, fold: int, dataset_json: dict, device=...)`, **không dùng `*args, **kwargs`**.
+3. **An toàn Worker CPU & CUDA Thread (`NonDetMultiThreadedAugmenter`)**:
+   - `export OMP_NUM_THREADS=1`, `MKL_NUM_THREADS=1`, `OPENBLAS_NUM_THREADS=1`, `export nnUNet_n_proc_DA=4`.
+   - Tắt `pin_memory=False` trong `NonDetMultiThreadedAugmenter` để tránh `RuntimeError: CUDA error: invalid argument` ở `Thread-2` trên `node1`.
+4. **An toàn C-Blosc2 (`.b2nd`)**:
+   - `export BLOSC_PREFETCH=0` và `blosc2.set_nthreads(1)` trong worker.
+   - Giải nén `.b2nd` **tuần tự từng pha** (có fallback `[:, ..., z]`) trước `crop_and_pad_nd` để loại bỏ `RuntimeError: Error while getting the buffer`, kèm `try...except` tự loại ca lỗi thầm lặng nếu có.
+
