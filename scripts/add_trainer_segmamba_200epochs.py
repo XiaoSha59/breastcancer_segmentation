@@ -23,6 +23,7 @@ TRAINER_CODE = '''import os
 os.environ["nnUNet_compile"] = "False"
 os.environ["BLOSC_PREFETCH"] = "0"
 import torch
+import torch.utils.checkpoint as cp
 torch.set_num_threads(4)
 
 from nnunet_safeguards import (
@@ -39,13 +40,31 @@ from nnunetv2.utilities.plans_handling.plans_handler import ConfigurationManager
 from official_segmamba.mamba_v3 import load_official_segmamba_class
 
 
+def _wrap_activation_checkpoint(module: torch.nn.Module):
+    """Wrap forward with gradient checkpointing during training without altering architecture."""
+    orig_forward = module.forward
+
+    def wrapped_forward(*args, **kwargs):
+        if (
+            module.training
+            and torch.is_grad_enabled()
+            and not kwargs
+            and any(torch.is_tensor(a) and a.requires_grad for a in args)
+        ):
+            return cp.checkpoint(orig_forward, *args, use_reentrant=False)
+        return orig_forward(*args, **kwargs)
+
+    module.forward = wrapped_forward
+
+
 class nnUNetTrainer_SegMamba_200epochs(nnUNetTrainer):
     """
     Official ge-xing/SegMamba (arXiv:2401.13560v4) inside nnU-Net v2:
     - Verbatim SegMamba (GSC + TriOrientatedMamba bimamba_type="v3" + UnetrUpBlock)
-    - Patch size [128, 128, 128] (exact paper Sec. 3.2 roi_size matching nslices=[64, 32, 16, 8])
+    - Patch size [192, 192, 64], batch_size=2 (matches dataset nnUNetPlans; divisible by nslices=[64,32,16,8])
+    - Optional SEGMAMBA_USE_CHECKPOINT=1 saves activation VRAM on 24GB GPUs without editing segmamba.py
     - Author optimizer: default nnUNetTrainer SGD(lr=1e-2, momentum=0.99, nesterov=True, wd=3e-5) + PolyLR
-    - Full 8-transform nnU-Net v2 online DA, 200 epochs, batch_size=2, deep_supervision=False
+    - Full 8-transform nnU-Net v2 online DA, 200 epochs, deep_supervision=False
     - save_every=5 checkpointing + Blosc2/node1/GCP safeguards
     """
 
@@ -58,7 +77,7 @@ class nnUNetTrainer_SegMamba_200epochs(nnUNetTrainer):
         device: torch.device = torch.device("cuda"),
     ):
         enforce_cudnn_policy()
-        plans = enforce_plans_config(plans, configuration, batch_size=2, patch_size=[128, 128, 128])
+        plans = enforce_plans_config(plans, configuration, batch_size=2, patch_size=[192, 192, 64])
         super().__init__(plans, configuration, fold, dataset_json, device)
         self.initial_lr = 1e-2
         self.num_epochs = 200
@@ -83,12 +102,24 @@ class nnUNetTrainer_SegMamba_200epochs(nnUNetTrainer):
         enable_deep_supervision: bool = False,
     ) -> torch.nn.Module:
         SegMamba = load_official_segmamba_class()
-        return SegMamba(
+        model = SegMamba(
             in_chans=num_input_channels,
             out_chans=num_output_channels,
             depths=[2, 2, 2, 2],
             feat_size=[48, 96, 192, 384],
         )
+        if os.environ.get("SEGMAMBA_USE_CHECKPOINT", "0") == "1":
+            for mod in (
+                model.vit.gscs[0],
+                model.vit.stages[0],
+                model.vit.gscs[1],
+                model.vit.stages[1],
+                model.decoder3,
+                model.decoder2,
+                model.decoder1,
+            ):
+                _wrap_activation_checkpoint(mod)
+        return model
 
     def set_deep_supervision_enabled(self, enabled: bool):
         pass

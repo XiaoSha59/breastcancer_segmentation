@@ -4,7 +4,8 @@
 # Official ge-xing/SegMamba (ToM bimamba_type="v3" + nnUNetv2 Full DA) on I-SPY2 Fold 0.
 # - Architecture: 100% verbatim ge-xing/SegMamba (GSC + TriOrientatedMamba v3 + UnetrUpBlock)
 # - Training: nnUNetv2 Full 8 online DA, SGD(lr=1e-2, momentum=0.99, nesterov=True, wd=3e-5) + PolyLR, 200 epochs
-# - Plans: nnUNetPlans (overridden safely to patch_size=[128, 128, 128], batch_size=2 for nslices=[64,32,16,8])
+# - Plans: nnUNetPlans ([192, 192, 64], batch_size=2; divisible by nslices=[64,32,16,8])
+# - VRAM / Speed Toggle: SEGMAMBA_USE_CHECKPOINT=0 (default: max speed / no grad checkpoint) or 1 (save VRAM)
 # - Server Mode (node1): zero auto-shutdown, cuDNN off by default; supports GCP L4 via GCP_CLOUD_INSTANCE=1 AUTO_SHUTDOWN=1
 # ==============================================================================
 
@@ -24,6 +25,7 @@ export nnUNet_n_proc_DA="${nnUNet_n_proc_DA:-4}"
 export PYTORCH_CUDA_ALLOC_CONF="expandable_segments:True"
 export nnUNet_compile=False
 export BLOSC_PREFETCH=0
+export SEGMAMBA_USE_CHECKPOINT="${SEGMAMBA_USE_CHECKPOINT:-0}"
 export GCP_CLOUD_INSTANCE="${GCP_CLOUD_INSTANCE:-0}"
 export AUTO_SHUTDOWN="${AUTO_SHUTDOWN:-0}"
 
@@ -32,7 +34,8 @@ export nnUNet_preprocessed="${nnUNet_preprocessed:-$HOME/nnUNet_preprocessed}"
 export nnUNet_results="${nnUNet_results:-$HOME/nnUNet_results}"
 
 echo "=============================================================================="
-echo "  SEGMAMBA (OFFICIAL ToM v3 + NNUNETV2 FULL DA) - PIPELINE                    "
+echo "  SEGMAMBA (OFFICIAL ToM v3 + NNUNETV2 FULL DA, 192x192x64) - PIPELINE        "
+echo "  SEGMAMBA_USE_CHECKPOINT=$SEGMAMBA_USE_CHECKPOINT (0=no checkpoint/fast, 1=save VRAM)"
 echo "=============================================================================="
 
 if command -v nvidia-smi &> /dev/null; then
