@@ -131,7 +131,7 @@ python3 -u "$TRAIN_SCRIPT" \
     --epochs "$NUM_EPOCHS" \
     --iterations_per_epoch 250 \
     --batch_size 2 \
-    --patch_size 64 128 128 \
+    --patch_size 128 128 64 \
     --initial_lr 1e-4 \
     --weight_decay 1e-5 \
     --val_interval "$VAL_INT" \
@@ -164,7 +164,8 @@ if [ "$NUM_EPOCHS" -ge 200 ]; then
             --splits_file "$SPLITS_FILE" \
             --output_dir "$RESULTS_DIR" \
             --fold 0 \
-            --patch_size 64 128 128
+            --patch_size 128 128 64 \
+            --checkpoint checkpoint_latest.pth
     else
         echo "Warning: $EVAL_SCRIPT not found, skipping evaluation step."
     fi

@@ -117,7 +117,10 @@ class FastNpyBatchSampler:
 
                         needs_pad = shape < self.patch_size
                         if np.any(needs_pad):
-                            img_data = np.array(img_h[:])
+                            n_c = min(5, img_h.shape[0])
+                            img_data = np.empty((n_c, *shape), dtype=np.float32)
+                            for c in range(n_c):
+                                img_data[c] = img_h[c]
                             seg_data = np.array(seg_h[:])
                             pad_width_img = [(0, 0)] + [(0, max(0, p - s)) for s, p in zip(shape, self.patch_size)]
                             pad_width_seg = [(0, 0)] + [(0, max(0, p - s)) for s, p in zip(shape, self.patch_size)]

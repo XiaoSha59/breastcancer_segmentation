@@ -32,6 +32,7 @@ def parse_args():
     parser.add_argument("--output_dir", type=str, default="/home/XiaoSha/nnUNet_results/Dataset501_BreastDCE_ISPY2/SegMamba_3phases_200epochs/fold_0")
     parser.add_argument("--fold", type=int, default=0)
     parser.add_argument("--patch_size", type=int, nargs=3, default=[128, 128, 64])
+    parser.add_argument("--checkpoint", type=str, default="checkpoint_latest.pth", help="Checkpoint filename to evaluate (default: checkpoint_latest.pth)")
     return parser.parse_args()
 
 def main():
@@ -46,9 +47,14 @@ def main():
     os.makedirs(val_out_dir, exist_ok=True)
     os.makedirs(gt_out_dir, exist_ok=True)
 
-    checkpoint_best = os.path.join(args.output_dir, "checkpoint_best.pth")
+    checkpoint_best = os.path.join(args.output_dir, args.checkpoint)
     if not os.path.exists(checkpoint_best):
-        checkpoint_best = os.path.join(args.output_dir, "checkpoint_latest.pth")
+        for fb in ("checkpoint_final.pth", "checkpoint_latest.pth", "checkpoint_best.pth"):
+            cand = os.path.join(args.output_dir, fb)
+            if os.path.exists(cand):
+                print(f"Warning: {args.checkpoint} not found, falling back to {fb}.")
+                checkpoint_best = cand
+                break
     if not os.path.exists(checkpoint_best):
         print(f"Error: {checkpoint_best} not found!")
         sys.exit(1)
