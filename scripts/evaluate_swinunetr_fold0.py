@@ -46,7 +46,7 @@ def main():
 
     checkpoint_path = os.path.join(args.output_dir, args.checkpoint)
     if not os.path.exists(checkpoint_path):
-        for fb in ("checkpoint_final.pth", "checkpoint_latest.pth", "checkpoint_path.pth"):
+        for fb in ("checkpoint_final.pth", "checkpoint_latest.pth", "checkpoint_best.pth"):
             cand = os.path.join(args.output_dir, fb)
             if os.path.exists(cand):
                 print(f"Warning: {args.checkpoint} not found, falling back to {fb}.")
