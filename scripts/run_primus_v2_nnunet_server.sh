@@ -64,6 +64,12 @@ fi
 export nnUNet_preprocessed="$(dirname "$PREPROCESSED_DIR")"
 echo "Exported nnUNet_preprocessed=$nnUNet_preprocessed"
 
+if [ ! -f "$PREPROCESSED_DIR/nnUNetPlans.json" ]; then
+    echo "Error: $PREPROCESSED_DIR/nnUNetPlans.json not found! Cannot reuse preprocessed data without nnUNetPlans.json."
+    exit 1
+fi
+python3 -c "import json; p=json.load(open('$PREPROCESSED_DIR/nnUNetPlans.json'))['configurations']['3d_fullres']; print('Verified nnUNetPlans -> data_identifier:', p['data_identifier'], '| raw plans batch_size:', p['batch_size'], '| raw plans patch_size:', p['patch_size'])"
+
 if [ ! -f "$PREPROCESSED_DIR/splits_final.json" ] && [ -f "$PROJECT_DIR/splits_final.json" ]; then
     cp "$PROJECT_DIR/splits_final.json" "$PREPROCESSED_DIR/splits_final.json"
 fi

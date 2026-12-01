@@ -39,10 +39,8 @@ class nnUNet_PrimusV2S_Trainer_200epochs(nnUNet_PrimusV2S_Trainer):
             plans = dict(plans)
             plans["configurations"] = dict(plans["configurations"])
             cfg = dict(plans["configurations"][configuration])
-            if cfg.get("batch_size", 1) > 2:
-                cfg["batch_size"] = 2
-            if cfg.get("patch_size", [0, 0, 0])[0] > 192:
-                cfg["patch_size"] = [192, 192, 64]
+            cfg["batch_size"] = 2
+            cfg["patch_size"] = [192, 192, 64]
             plans["configurations"][configuration] = cfg
 
         super().__init__(plans, configuration, fold, dataset_json, device)
