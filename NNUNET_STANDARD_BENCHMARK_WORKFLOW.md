@@ -86,9 +86,10 @@ flowchart TD
 | **PrimusV2-S** | `nnUNetPlans` (`192×192×64`, `bs=2`) | `nnUNet_PrimusV2S_Trainer_200epochs` *(kế thừa `nnUNet_PrimusV2S_Trainer`)* | `PrimusV2S` (MRD + Transformer) | `AdamW(lr=3e-4, wd=5e-2, betas=(0.9, 0.98))` + `Lin_incr_LRScheduler` (`10` epochs = 5%) + `PolyLRScheduler_offset` | DS: `False`, Clip: `1` |
 | **MedNeXt-L k3** | `nnUNetPlans` (`192×192×64`, `bs=2`) | `nnUNetTrainer_MedNeXt_L_k3_200epochs` *(nguyên bản `MIC-DKFZ/MedNeXt`)* | `MedNeXt-L` (`61.78M`, `exp_r=[3,4,8..8,4,3]`) | `AdamW(lr=1e-3, wd=3e-5, eps=1e-4)` + `PolyLRScheduler` | DS: `True` (5 scales), Clip: `12` |
 | **SwinUNETR V2** | `nnUNetPlans` (`192×192×64`, `bs=2`) | `nnUNetTrainer_SwinUNETR_V2_200epochs` *(nguyên bản MONAI `use_v2=True`)* | `SwinUNETR` (`73.71M`, `mergingv2`, `feature_size=48`) | `AdamW(lr=5e-4, wd=3e-5, eps=1e-4)` + `PolyLRScheduler` *(theo nnU-Net Revisited & Primus A.2 #5)* | DS: `False`, Clip: `12` |
+| **SegMamba** | `nnUNetPlans` *(override `128×128×128`, `bs=2` cho `nslices=[64,32,16,8]`)* | `nnUNetTrainer_SegMamba_200epochs` *(nguyên bản `ge-xing/SegMamba` + `TriOrientatedMamba v3`)* | `SegMamba` (`GSC + ToM v3 + UnetrUpBlock`) | `SGD(lr=1e-2, momentum=0.99, nesterov=True, wd=3e-5)` + `PolyLRScheduler` *(mặc định `nnUNetTrainer`, khớp `3_train.py` & Sec. 3.2)* | DS: `False`, Clip: `12` |
 
-> **Ghi chú về các mô hình đang chạy script standalone (`SegMamba`):**
-> Hiện tại `SegMamba` vẫn đang dùng script standalone (thiếu 7 phép DA và thiếu `bimamba_type="v3"`). Để đạt chuẩn công bằng tuyệt đối theo *nnU-Net Revisited* & *Primus* Table 7, cần bọc tiếp thành subclass của `nnUNetTrainer` như `PrimusV2-S`, `MedNeXt-L k3` và `SwinUNETR V2`.
+> **Ghi chú về `SegMamba` (`128×128×128`):**
+> Mã nguồn gốc `ge-xing/SegMamba` cố định `num_slices_list = [64, 32, 16, 8]` trong `MambaEncoder` (`stem` giảm `2×` rồi qua `3` tầng downsample `2×`), nên `patch_size = [128, 128, 128]` (trùng `roi_size` Sec. 3.2 của paper) đảm bảo chia hết tuyệt đối ở cả 4 stage và tương thích bộ nhớ GPU 24GB (~18GB VRAM theo Table 5 paper; cần chạy thử 1 epoch trên máy thực tế trước khi chạy dài hạn). Các ca có `Z < 128` được `nnUNetDataLoader` tự động pad đối xứng theo chuẩn `nnUNetv2`.
 
 ---
 
