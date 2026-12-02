@@ -162,4 +162,49 @@ Tất cả các mô hình chuẩn `nnU-Net v2` đều xuất chung cấu trúc t
   ```
   *(Trong đó `<model>` là: `primus`, `swin`, `mednext`, `segmamba`, `umamba`, `standard`, `resenc`, `vanilla`; bỏ `-IncludeCheckpoints` nếu chỉ cần xem log & metrics nhẹ.)*
 
+---
+
+## 5. Trạng Thái Thực Thi & Hàng Đợi Hiện Tại (Cập nhật `02/12/2026`)
+
+> **Mục tiêu đợt chạy chuẩn hóa `nnUNetv2` (5 pha DCE-MRI, Fold 0: 785 train / 197 val, 200 epochs × 250 iter):** Đưa toàn bộ các kiến trúc SOTA về chung 1 pipeline `nnU-Net v2` (Full 8 phép Online DA, `DC_and_CE_loss`, `perform_actual_validation()` Gaussian + mirror TTA) để so sánh công bằng tuyệt đối.
+
+### A. Bảng trạng thái 2 máy (`node1` & `VM2`)
+
+| Mô hình | Máy chạy | Trainer (`nnUNetv2`) | Trạng thái (`02/12/2026`) | Kết quả / Tiến độ ghi nhận |
+| :--- | :--- | :--- | :--- | :--- |
+| **PrimusV2-S** | `node1` (RTX 4090) | `nnUNet_PrimusV2S_Trainer_200epochs` | **HOÀN TẤT** (`07:35 +07`) | **Mean Dice `0.7281 ± 0.1519`**, Median **`0.7665`**, HD95 `6.00 mm`, ASSD `1.53 mm` (`results/node1_primus_nnunet/`) |
+| **U-Mamba Bot 3D** | `node1` (RTX 4090) | `nnUNetTrainerUMambaBot_200epochs` | **ĐANG CHẠY** | `Epoch 0 = 343.38 s`, `Epoch 1` bắt đầu `09:59:39 +07` → dự kiến xong **~05:00 – 05:30 sáng `03/12`** |
+| **MedNeXt-L k3** | `VM2` (GCP L4) | `nnUNetTrainer_MedNeXt_L_k3_200epochs` | **ĐANG CHẠY** (`tmux mednext_5p`) | `Epoch 29` xong `09:37:42 +07` (`942.56 s/epoch`, EMA pseudo Dice `0.7022`), còn `170` epochs → dự kiến xong **~06:00 – 07:00 sáng `04/12`** (tự shutdown sau khi xong) |
+| **SegMamba** | `node1` (RTX 4090) | `nnUNetTrainer_SegMamba_200epochs` | **HÀNG ĐỢI #1 (trên `node1`)** | Chạy nối tiếp sau `U-Mamba Bot 3D`; `patch_size=[192, 192, 64]`, `bs=2`, đã có shim `ensure_mamba_ssm_importable()` (`mamba_ssm 2.2.4` + `transformers 5.24.1`), hỗ trợ `SEGMAMBA_USE_CHECKPOINT=0/1` |
+| **SwinUNETR V2** | `VM2` (GCP L4) | `nnUNetTrainer_SwinUNETR_V2_200epochs` | **HÀNG ĐỢI #2 (trên `VM2`)** | Chạy lại bản bọc `nnUNetv2` (`AdamW lr=5e-4`, Full 8 DA) sau `MedNeXt-L k3`; **đã kéo sẵn 5 script lên `VM2`** (`scripts/run_swinunetr_v2_nnunet_gcp.sh`, `GCP_CLOUD_INSTANCE=1`, `AUTO_SHUTDOWN=1`) |
+
+### B. Thao tác kế tiếp khi từng máy xong
+
+1. **Khi `U-Mamba Bot 3D` xong trên `node1` (~05:30 sáng `03/12`):**
+   - Kéo kết quả về Windows:
+     ```powershell
+     cd D:\breastcancer_segmentation
+     .\scripts\pull_nnunet_results.ps1 umamba node1 -IncludeCheckpoints
+     ```
+   - Chạy **SegMamba** trên `node1` (đồng bộ script mới nhất từ Windows trước nếu chưa kéo):
+     ```bash
+     tmux new -s segmamba_5p
+     source ~/breast_env/bin/activate
+     cd ~/breastcancer_segmentation && bash scripts/run_segmamba_nnunet_server.sh 2>&1 | tee ~/segmamba_nnunet_node1.log
+     ```
+
+2. **Khi `MedNeXt-L k3` xong trên `VM2` (~06:00 – 07:00 sáng `04/12`, VM tự tắt):**
+   - Bật lại `VM2` trên GCP, kéo kết quả `MedNeXt-L k3` về Windows:
+     ```powershell
+     cd D:\breastcancer_segmentation
+     .\scripts\pull_nnunet_results.ps1 mednext vm2 -IncludeCheckpoints
+     ```
+   - Chạy **SwinUNETR V2** trên `VM2` (script đã kéo sẵn trên `VM2`):
+     ```bash
+     tmux new -s swin_v2_5p
+     source ~/breast_env/bin/activate
+     cd ~/breastcancer_segmentation && bash scripts/run_swinunetr_v2_nnunet_gcp.sh 2>&1 | tee ~/swinunetr_v2_nnunet_gcp.log
+     ```
+
+
 
