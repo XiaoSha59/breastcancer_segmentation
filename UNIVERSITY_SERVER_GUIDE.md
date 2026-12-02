@@ -62,11 +62,16 @@ curl -sSL https://raw.githubusercontent.com/XiaoSha59/breastcancer_segmentation/
 chmod +x scripts/*.sh
 ```
 
-#### Phương pháp 2: Đẩy từ máy cá nhân Windows qua SCP
-Chạy trên terminal PowerShell tại máy Windows (`D:\breastcancer_segmentation`):
+#### Phương pháp 2: Đẩy & Kéo Chuẩn Hóa từ Windows PowerShell (Khuyên dùng — 1 lệnh cố định)
+Luôn đứng ở `D:\breastcancer_segmentation` và dùng alias **`dung@node1`** (không dùng IP nội bộ `172.29.3.16`):
+
 ```powershell
-scp scripts/train_swinunetr_v2_3phases_fold0.py dung@node1:~/breastcancer_segmentation/scripts/
-scp scripts/run_swinunetr_v2_3phases_server.sh dung@node1:~/breastcancer_segmentation/scripts/
+# 1. Đẩy toàn bộ scripts/ lên dung@node1 (1 lần nhập mật khẩu):
+cd D:\breastcancer_segmentation
+.\scripts\sync_to_node1.ps1
+
+# 2. Kéo toàn bộ kết quả + checkpoints (bỏ qua 197 file .nii.gz trong validation/) về thư mục riêng không ghi đè:
+.\scripts\pull_nnunet_results.ps1 <primus|swin|mednext|segmamba|umamba|standard|resenc|vanilla> node1 -IncludeCheckpoints
 ```
 
 

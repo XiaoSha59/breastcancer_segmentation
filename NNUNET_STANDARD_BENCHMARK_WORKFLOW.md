@@ -141,19 +141,25 @@ flowchart TD
 
 ---
 
-## 4. Đồng Bộ Code & Kéo Kết Quả Chuẩn Hóa (1 Lệnh Duy Nhất Cho Mọi Mô Hình)
+## 4. Đồng Bộ Code & Kéo Kết Quả Chuẩn Hóa (Luôn Dùng 1 Mẫu Lệnh Cố Định)
 
-Tất cả các mô hình chuẩn `nnU-Net v2` đều xuất chung cấu trúc thư mục `~/nnUNet_results/Dataset501_BreastDCE_ISPY2/<Trainer>__nnUNetPlans__3d_fullres/fold_0/` và `scripts/compute_paper_metrics.py` tự động đóng gói sẵn `metrics_bundle.tar.gz` (chỉ gồm báo cáo, log, đồ thị và `validation/summary.json`, nhẹ vài MB):
+Tất cả các mô hình chuẩn `nnU-Net v2` đều xuất chung cấu trúc thư mục `~/nnUNet_results/Dataset501_BreastDCE_ISPY2/<Trainer>__<Plans>__3d_fullres/fold_0/` và `scripts/compute_paper_metrics.py` tự động đóng gói sẵn `metrics_bundle.tar.gz` (gồm báo cáo, log, đồ thị và `validation/summary.json`, không chứa mask `.nii.gz`).
 
-- **Đẩy toàn bộ mã nguồn mới trong `scripts/` (~913 KB) lên `dung@node1` (chỉ 1 lần nhập mật khẩu):**
+> **Quy tắc bắt buộc khi gửi lệnh & kéo/đẩy file:**
+> 1. Trên Windows PowerShell luôn đứng tại `D:\breastcancer_segmentation` (`cd D:\breastcancer_segmentation`).
+> 2. Với `node1`, luôn dùng alias **`dung@node1`** (tuyệt đối không dùng IP nội bộ `172.29.3.16` hay các lệnh `scp` tự chế khác nhau).
+> 3. Không bao giờ ghi đè kết quả cũ: `pull_nnunet_results.ps1` lưu vào `results\<source>_<model>_nnunet`, nếu đã có dữ liệu sẽ tự tạo thư mục mới gắn timestamp `_YYYYMMDD_HHmmss`.
+
+- **Đẩy toàn bộ mã nguồn mới trong `scripts/` (~913 KB) lên `dung@node1` (nhập mật khẩu 1 lần):**
   ```powershell
+  cd D:\breastcancer_segmentation
   .\scripts\sync_to_node1.ps1
   ```
-- **Kéo kết quả bất kỳ mô hình nào (`primus`, `swin`, `mednext`, `segmamba`, `umamba`, `standard`, `resenc`, `vanilla`) về `results/`:**
+- **Kéo kết quả (`summary`, `paper_metrics_summary.txt`, `progress.png`, `training_log`, kèm `checkpoint_*.pth`, bỏ qua `.nii.gz` trong `validation/`):**
   ```powershell
-  .\scripts\pull_nnunet_results.ps1 primus node1
-  .\scripts\pull_nnunet_results.ps1 mednext vm2
+  cd D:\breastcancer_segmentation
+  .\scripts\pull_nnunet_results.ps1 <model> <node1|vm2> -IncludeCheckpoints
   ```
-  *(Thêm cờ `-IncludeCheckpoints` nếu muốn kéo kèm `checkpoint_*.pth`.)*
+  *(Trong đó `<model>` là: `primus`, `swin`, `mednext`, `segmamba`, `umamba`, `standard`, `resenc`, `vanilla`; bỏ `-IncludeCheckpoints` nếu chỉ cần xem log & metrics nhẹ.)*
 
 
