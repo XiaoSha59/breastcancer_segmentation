@@ -38,8 +38,8 @@ flowchart TD
 | `spacing` | `[1.0, 1.0, 1.0]` | `[1.0, 1.0, 1.0]` |
 | `normalization_schemes` | `ZScoreNormalization` (cả 5 kênh) | `ZScoreNormalization` (cả 5 kênh) |
 | `resampling_fn_data / seg` | `resample_data_or_seg_to_shape` | `resample_data_or_seg_to_shape` |
-| `patch_size` | `[192, 192, 64]` | `[256, 256, 80]` |
-| `batch_size` | `2` | `3` |
+| `patch_size` | `[192, 192, 64]` | `[192, 192, 64]` |
+| `batch_size` | `2` | `2` |
 
 > **Lưu ý quan trọng:** Vì cả 2 file plans đều trỏ về cùng `data_identifier = "nnUNetPlans_3d_fullres"`, toàn bộ ~64GB file `.b2nd` đã tiền xử lý **chỉ cần tạo 1 lần duy nhất** và dùng lại cho tất cả mọi mô hình. Khi cần thêm plans mới (`nnUNetPlans.json`), chỉ chạy `nnUNetv2_plan_experiment` (~15 giây), **không bao giờ preprocess lại dữ liệu**.
 
@@ -81,7 +81,7 @@ flowchart TD
 | Mô hình | Plans (`-p`) | Trainer (`-tr`) | Kiến trúc mạng | Optimizer & LR Schedule | Deep Supervision & Grad Clip |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | **Standard 3D nnU-Net** | `nnUNetPlans` (`192×192×64`, `bs=2`) | `nnUNetTrainer_200epochs` | `PlainConvUNet` | `SGD(lr=1e-2, mom=0.99, wd=3e-5, nesterov=True)` + `PolyLR` | DS: `True`, Clip: `12` |
-| **ResEnc-UNet L** | `nnUNetResEncUNetLPlans` (`256×256×80`, `bs=3`) | `nnUNetTrainer_200epochs` | `ResidualEncoderUNet` | `SGD(lr=1e-2, mom=0.99, wd=3e-5, nesterov=True)` + `PolyLR` | DS: `True`, Clip: `12` |
+| **ResEnc-UNet L** | `nnUNetResEncUNetLPlans` (`192×192×64`, `bs=2`) | `nnUNetTrainer_200epochs` | `ResidualEncoderUNet` | `SGD(lr=1e-2, mom=0.99, wd=3e-5, nesterov=True)` + `PolyLR` | DS: `True`, Clip: `12` |
 | **U-Mamba Bot** | `nnUNetPlans` (`192×192×64`, `bs=2`) | `nnUNetTrainerUMambaBot_200epochs` *(nguyên bản `bowang-lab/U-Mamba`, bắt buộc CUDA `mamba_ssm`)* | `UMambaBot` (`UNetResEncoder` + `MambaLayer` + `UNetResDecoder`, `41.45M` CNN + `Mamba` bottleneck) | `SGD(lr=1e-2, mom=0.99, wd=3e-5, nesterov=True)` + `PolyLR` | DS: `True` (5 scales), Clip: `12` |
 | **PrimusV2-S** | `nnUNetPlans` (`192×192×64`, `bs=2`) | `nnUNet_PrimusV2S_Trainer_200epochs` *(kế thừa `nnUNet_PrimusV2S_Trainer`)* | `PrimusV2S` (MRD + Transformer) | `AdamW(lr=3e-4, wd=5e-2, betas=(0.9, 0.98))` + `Lin_incr_LRScheduler` (`10` epochs = 5%) + `PolyLRScheduler_offset` | DS: `False`, Clip: `1` |
 | **MedNeXt-L k3** | `nnUNetPlans` (`192×192×64`, `bs=2`) | `nnUNetTrainer_MedNeXt_L_k3_200epochs` *(nguyên bản `MIC-DKFZ/MedNeXt`)* | `MedNeXt-L` (`61.78M`, `exp_r=[3,4,8..8,4,3]`) | `AdamW(lr=1e-3, wd=3e-5, eps=1e-4)` + `PolyLRScheduler` | DS: `True` (5 scales), Clip: `12` |
@@ -173,14 +173,14 @@ Tất cả các mô hình chuẩn `nnU-Net v2` đều xuất chung cấu trúc t
 | Mô hình | Máy chạy | Trainer (`nnUNetv2`) | Trạng thái (`02/12/2026`) | Kết quả / Tiến độ ghi nhận |
 | :--- | :--- | :--- | :--- | :--- |
 | **PrimusV2-S** | `node1` (RTX 4090) | `nnUNet_PrimusV2S_Trainer_200epochs` | **HOÀN TẤT** (`07:35 +07`) | **Mean Dice `0.7281 ± 0.1519`**, Median **`0.7665`**, HD95 `6.00 mm`, ASSD `1.53 mm` (`results/node1_primus_nnunet/`) |
-| **U-Mamba Bot 3D** | `node1` (RTX 4090) | `nnUNetTrainerUMambaBot_200epochs` | **ĐANG CHẠY** | `Epoch 0 = 343.38 s`, `Epoch 1` bắt đầu `09:59:39 +07` → dự kiến xong **~05:00 – 05:30 sáng `03/12`** |
-| **MedNeXt-L k3** | `VM2` (GCP L4) | `nnUNetTrainer_MedNeXt_L_k3_200epochs` | **ĐANG CHẠY** (`tmux mednext_5p`) | `Epoch 29` xong `09:37:42 +07` (`942.56 s/epoch`, EMA pseudo Dice `0.7022`), còn `170` epochs → dự kiến xong **~06:00 – 07:00 sáng `04/12`** (tự shutdown sau khi xong) |
-| **SegMamba** | `node1` (RTX 4090) | `nnUNetTrainer_SegMamba_200epochs` | **HÀNG ĐỢI #1 (trên `node1`)** | Chạy nối tiếp sau `U-Mamba Bot 3D`; `patch_size=[192, 192, 64]`, `bs=2`, đã có shim `ensure_mamba_ssm_importable()` (`mamba_ssm 2.2.4` + `transformers 5.24.1`), hỗ trợ `SEGMAMBA_USE_CHECKPOINT=0/1` |
-| **SwinUNETR V2** | `VM2` (GCP L4) | `nnUNetTrainer_SwinUNETR_V2_200epochs` | **HÀNG ĐỢI #2 (trên `VM2`)** | Chạy lại bản bọc `nnUNetv2` (`AdamW lr=5e-4`, Full 8 DA) sau `MedNeXt-L k3`; **đã kéo sẵn 5 script lên `VM2`** (`scripts/run_swinunetr_v2_nnunet_gcp.sh`, `GCP_CLOUD_INSTANCE=1`, `AUTO_SHUTDOWN=1`) |
+| **U-Mamba Bot 3D** | `node1` (RTX 4090) | `nnUNetTrainerUMambaBot_200epochs` | **ĐANG CHẠY** | `Epoch 0 = 343.38 s`, `Epoch 1` bắt đầu `09:59:39 +07` → dự kiến xong **~05:00 – 05:30 sáng Thứ Năm `03/12`** |
+| **MedNeXt-L k3** | `VM2` (GCP L4) | `nnUNetTrainer_MedNeXt_L_k3_200epochs` | **ĐANG CHẠY** (`tmux mednext_5p`) | `Epoch 61` xong `18:02:57 +07` (`~943 s/epoch`, best EMA pseudo Dice **`0.7635`**), còn `138` epochs → dự kiến xong **~06:30 – 07:00 sáng Thứ Sáu `04/12`** (tự shutdown sau khi xong) |
+| **SegMamba** | `node1` (RTX 4090) | `nnUNetTrainer_SegMamba_200epochs` | **HÀNG ĐỢI #1 (trên `node1`)** | Chạy nối tiếp sau `U-Mamba Bot 3D` sáng Thứ Năm `03/12` (dự kiến xong trong Thứ Sáu `04/12`); `patch_size=[192, 192, 64]`, `bs=2`, đã có shim `ensure_mamba_ssm_importable()` (`mamba_ssm 2.2.4` + `transformers 5.24.1`), hỗ trợ `SEGMAMBA_USE_CHECKPOINT=0/1` |
+| **SwinUNETR V2** | `VM2` (GCP L4) | `nnUNetTrainer_SwinUNETR_V2_200epochs` | **HÀNG ĐỢI #2 (trên `VM2`)** | Chạy lại bản bọc `nnUNetv2` (`AdamW lr=5e-4`, Full 8 DA) sau `MedNeXt-L k3` sáng Thứ Sáu `04/12` (dự kiến xong tối Thứ Bảy `05/12` – sáng Chủ Nhật `06/12`); **đã kéo sẵn 5 script lên `VM2`** (`scripts/run_swinunetr_v2_nnunet_gcp.sh`, `GCP_CLOUD_INSTANCE=1`, `AUTO_SHUTDOWN=1`) |
 
 ### B. Thao tác kế tiếp khi từng máy xong
 
-1. **Khi `U-Mamba Bot 3D` xong trên `node1` (~05:30 sáng `03/12`):**
+1. **Khi `U-Mamba Bot 3D` xong trên `node1` (~05:30 sáng Thứ Năm `03/12`):**
    - Kéo kết quả về Windows:
      ```powershell
      cd D:\breastcancer_segmentation
@@ -193,7 +193,7 @@ Tất cả các mô hình chuẩn `nnU-Net v2` đều xuất chung cấu trúc t
      cd ~/breastcancer_segmentation && bash scripts/run_segmamba_nnunet_server.sh 2>&1 | tee ~/segmamba_nnunet_node1.log
      ```
 
-2. **Khi `MedNeXt-L k3` xong trên `VM2` (~06:00 – 07:00 sáng `04/12`, VM tự tắt):**
+2. **Khi `MedNeXt-L k3` xong trên `VM2` (~06:30 – 07:00 sáng Thứ Sáu `04/12`, VM tự tắt):**
    - Bật lại `VM2` trên GCP, kéo kết quả `MedNeXt-L k3` về Windows:
      ```powershell
      cd D:\breastcancer_segmentation
@@ -205,6 +205,30 @@ Tất cả các mô hình chuẩn `nnU-Net v2` đều xuất chung cấu trúc t
      source ~/breast_env/bin/activate
      cd ~/breastcancer_segmentation && bash scripts/run_swinunetr_v2_nnunet_gcp.sh 2>&1 | tee ~/swinunetr_v2_nnunet_gcp.log
      ```
+
+---
+
+## 6. Báo Cáo Review Mã Nguồn 7 Baseline SOTA 5 Pha (`nnUNetv2`, Patch Tối Ưu `192×192×64`)
+
+Toàn bộ 7 baseline SOTA 5 pha đều được đối chiếu trực tiếp với mã nguồn công bố gốc (MIC-DKFZ, MONAI, Bo Wang Lab, Ge-Xing) và đồng bộ trên cùng `data_identifier = nnUNetPlans_3d_fullres`, `splits_final.json` (785 train / 197 val), `patch_size = [192, 192, 64]`, `batch_size = 2`, `200 epochs × 250 iter`, Full 8 phép Online DA và `perform_actual_validation()` trên `checkpoint_final.pth`.
+
+### A. Tổng hợp kiểm định mã nguồn 7 mô hình
+
+| Mô hình | File Trainer / Plans / Runner | Nguồn kiến trúc gốc | Đánh giá & Ghi chú kỹ thuật |
+| :--- | :--- | :--- | :--- |
+| **1. Standard 3D nnU-Net v2** | `scripts/run_standard_nnunet_fold0.sh` (`nnUNetTrainer_200epochs` + `nnUNetPlans`) | `MIC-DKFZ/nnUNet` (`PlainConvUNet`) | **Chuẩn gốc 100%** (`SGD lr=1e-2`, `PolyLR`, `DS=True`, đã hoàn tất: Mean Dice **`0.7432`**, Median **`0.7940`**). *Lưu ý:* Runner cũ viết cho GCP nên chưa tắt `cuDNN` cho `node1` (không ảnh hưởng vì đã chạy xong). |
+| **2. ResEnc-UNet L** | `scripts/run_resenc_fold0.sh` + `scripts/nnUNetResEncUNetLPlans.json` | `MIC-DKFZ/nnUNet` (`ResidualEncoderUNet`, `n_stages=7`, `blocks=[1,3,4,6,6,6,6]`) | **Chuẩn gốc 100%** (`SGD lr=1e-2`, `PolyLR`, `DS=True`, đã hoàn tất: Mean Dice **`0.7793`**, Median **`0.8207`**). `nnUNetResEncUNetLPlans.json` thực tế dùng đúng `patch_size=[192,192,64]`, `batch_size=2`. |
+| **3. SwinUNETR V2** | `scripts/add_trainer_swinunetr_v2_200epochs.py` + `scripts/run_swinunetr_v2_nnunet_gcp.sh` | `MONAI` (`monai.networks.nets.SwinUNETR`, `feature_size=48`, `downsample='mergingv2'`, `use_v2=True`, `use_checkpoint=True`) | **Chuẩn *nnU-Net Revisited* & *Primus Appendix A.2 #5***. Cả 3 chiều `192, 192, 64` chia hết cho `2^5 = 32`. `AdamW(lr=5e-4, wd=3e-5, eps=1e-4)` + `PolyLR`, `DS=False`, `save_every=5`; runner GCP bật `cuDNN` (`GCP_CLOUD_INSTANCE=1`) + auto-shutdown 2 lớp. |
+| **4. MedNeXt-L k3** | `scripts/add_trainer_mednext_v2_200epochs.py` + `scripts/nnunet_mednext/` + `scripts/run_mednext_nnunet_gcp.sh` | `MIC-DKFZ/MedNeXt` (`create_mednext_v1(model_id='L', kernel_size=3)`, `exp_r=[3,4,8,8,8,8,8,4,3]`, `checkpoint_style='outside_block'`) | **Chuẩn gốc 100%** (`61.78M` params). `AdamW(lr=1e-3, wd=3e-5, eps=1e-4)` + `PolyLR`, `DS=True` (5 scales `[1.0..0.0625]`, gán `mod.do_ds = enabled`), `save_every=5`. Đang chạy ổn định trên L4. |
+| **5. PrimusV2-S** | `scripts/add_trainer_primus_200epochs.py` + `scripts/run_primus_v2_nnunet_server.sh` | `MIC-DKFZ/nnUNet` (`nnUNet_PrimusV2S_Trainer` trong `nnunetv2.training.nnUNetTrainer.primus.primus_trainers`) | **Kế thừa chính chủ 100%** (`AdamW lr=3e-4, wd=5e-2, betas=(0.9,0.98)` + warmup 10 epochs + `PolyLRScheduler_offset`, `DS=False`, `grad_clip=1`; đã hoàn tất: Mean Dice **`0.7281`**, Median **`0.7665`**). *Lưu ý:* File này viết trước khi tách `nnunet_safeguards.py` nên khóa cứng `cudnn.enabled=False` cho `node1`. |
+| **6. U-Mamba Bot 3D** | `scripts/add_trainer_umamba_200epochs.py` + `scripts/official_umamba/{UMambaBot_3d.py,compat.py}` + `scripts/run_umamba_nnunet_server.sh` | `bowang-lab/U-Mamba` (`UMambaBot` + `MambaLayer` dùng CUDA `mamba_ssm.Mamba` thật, `@autocast(enabled=False)` ép FP32 chống NaN) | **Chuẩn gốc 100%**. `compat.py` chỉ đọc `network_arch_init_kwargs` của `nnUNetv2 >= 2.4` để khởi tạo `UMambaBot` + `InitWeights_He(1e-2)`. Giữ nguyên `SGD(lr=1e-2)` + `PolyLR` + `DS=True`, có shim `ensure_mamba_ssm_importable()` cho `transformers 5.x`. |
+| **7. SegMamba** | `scripts/add_trainer_segmamba_200epochs.py` + `scripts/official_segmamba/{segmamba.py,mamba_v3.py}` + `scripts/run_segmamba_nnunet_server.sh` | `ge-xing/SegMamba` (`GSC + MambaEncoder + UnetrBasicBlock + UnetrUpBlock`, `depths=[2,2,2,2]`, `feat_size=[48,96,192,384]`, `num_slices_list=[64,32,16,8]`) | `segmamba.py` nguyên bản 100%, `SGD(lr=1e-2)` + `PolyLR`, `DS=False`. **2 điểm cần theo dõi ở `Epoch 0`:** (1) `mamba_v3.py` tái cài đặt `TriOrientatedMamba` (`bimamba_type="v3"`) trên `mamba_ssm 2.2.4` (`selective_scan_fn` + fallback `F.silu(conv1d)` tương đương toán học do lỗi ABI `causal_conv1d` trên `node1`); (2) Nếu `192×192×64, bs=2` sát 24GB VRAM, bật `SEGMAMBA_USE_CHECKPOINT=1` đã tích hợp sẵn (không sửa kiến trúc). |
+
+### B. Kiểm định module bảo vệ dùng chung (`scripts/nnunet_safeguards.py`)
+1. **`enforce_cudnn_policy()`:** Tự động bật `cudnn.enabled = True, benchmark = True` khi `GCP_CLOUD_INSTANCE=1` (trên GCP L4) và khóa `cudnn.enabled = False, benchmark = False` trên `node1` (RTX 4090 + PyTorch 2.6), luôn giữ `allow_tf32 = True`.
+2. **`make_safe_dataset_cls()` & `safe_unpack_blosc2()`:** Giải nén `.b2nd` tuần tự từng kênh (có fallback theo lát cắt `z`) và tự loại bỏ ca hỏng thầm lặng nếu phát sinh, bảo vệ cả lúc train lẫn `perform_actual_validation()`.
+3. **`build_safe_dataloaders()`:** Tạm thời bọc `NonDetMultiThreadedAugmenter` (`pin_memory=False`) và `nnUNetDataLoader` (`blosc2.set_nthreads(1)` + retry 20 lần), khôi phục nguyên trạng class gốc trong khối `finally` nên không làm thay đổi logic hay chất lượng của 8 phép Online DA (`nnUNet_n_proc_DA=4` giữ GPU load 100% thực tế trên L4).
+
 
 
 
