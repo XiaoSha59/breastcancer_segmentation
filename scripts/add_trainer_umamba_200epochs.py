@@ -31,10 +31,12 @@ from nnunet_safeguards import (
     build_safe_dataloaders,
     enforce_cudnn_policy,
     enforce_plans_config,
+    ensure_mamba_ssm_importable,
     make_safe_dataset_cls,
 )
 
 enforce_cudnn_policy()
+ensure_mamba_ssm_importable()
 
 from nnunetv2.training.nnUNetTrainer.nnUNetTrainer import nnUNetTrainer
 from nnunetv2.utilities.plans_handling.plans_handler import ConfigurationManager, PlansManager

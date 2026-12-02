@@ -39,7 +39,7 @@ if command -v nvidia-smi &> /dev/null; then
     nvidia-smi
 fi
 
-python3 -c "from mamba_ssm import Mamba; print('Verified official CUDA mamba_ssm.Mamba is available')"
+PYTHONPATH="$SCRIPT_DIR:${PYTHONPATH:-}" python3 -c "from nnunet_safeguards import ensure_mamba_ssm_importable; ensure_mamba_ssm_importable(); from mamba_ssm import Mamba; print('Verified official CUDA mamba_ssm.Mamba is available')"
 
 TRAIN_PID=""
 cleanup() {

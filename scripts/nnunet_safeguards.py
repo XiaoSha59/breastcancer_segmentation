@@ -26,6 +26,17 @@ def enforce_cudnn_policy():
     torch.backends.cudnn.allow_tf32 = True
 
 
+def ensure_mamba_ssm_importable():
+    """Shim removed transformers.generation classes so mamba_ssm 2.2.x imports cleanly on transformers 5.x."""
+    try:
+        import transformers.generation as tg
+        for attr in ("GreedySearchDecoderOnlyOutput", "SampleDecoderOnlyOutput"):
+            if not hasattr(tg, attr):
+                setattr(tg, attr, object)
+    except ImportError:
+        pass
+
+
 def safe_unpack_blosc2(arr):
     """Materialize Blosc2 NDArray channel-by-channel (with slice fallback) to avoid buffer limits."""
     if arr is None or isinstance(arr, np.ndarray):
