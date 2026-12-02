@@ -139,4 +139,21 @@ flowchart TD
    - Đặt **`self.save_every = 10`** (hoặc `5` cho model nặng như `MedNeXt-L`) trong `__init__` thay cho mặc định `50` của `nnU-Net` (ghi đè `checkpoint_latest.pth` tại chỗ, tốn `0 MB` ổ đĩa thêm).
    - Script `.sh` luôn kiểm tra `[ -f "$RESULTS_DIR/checkpoint_latest.pth" ] || [ -f "$RESULTS_DIR/checkpoint_best.pth" ]` để tự động nối cờ `--c` cho `nnUNetv2_train`.
 
+---
+
+## 4. Đồng Bộ Code & Kéo Kết Quả Chuẩn Hóa (1 Lệnh Duy Nhất Cho Mọi Mô Hình)
+
+Tất cả các mô hình chuẩn `nnU-Net v2` đều xuất chung cấu trúc thư mục `~/nnUNet_results/Dataset501_BreastDCE_ISPY2/<Trainer>__nnUNetPlans__3d_fullres/fold_0/` và `scripts/compute_paper_metrics.py` tự động đóng gói sẵn `metrics_bundle.tar.gz` (chỉ gồm báo cáo, log, đồ thị và `validation/summary.json`, nhẹ vài MB):
+
+- **Đẩy toàn bộ mã nguồn mới trong `scripts/` (~913 KB) lên `dung@node1` (chỉ 1 lần nhập mật khẩu):**
+  ```powershell
+  .\scripts\sync_to_node1.ps1
+  ```
+- **Kéo kết quả bất kỳ mô hình nào (`primus`, `swin`, `mednext`, `segmamba`, `umamba`, `standard`, `resenc`, `vanilla`) về `results/`:**
+  ```powershell
+  .\scripts\pull_nnunet_results.ps1 primus node1
+  .\scripts\pull_nnunet_results.ps1 mednext vm2
+  ```
+  *(Thêm cờ `-IncludeCheckpoints` nếu muốn kéo kèm `checkpoint_*.pth`.)*
+
 

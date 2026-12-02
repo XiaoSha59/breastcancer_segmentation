@@ -16,6 +16,7 @@ import os
 import glob
 import json
 import time
+import tarfile
 import datetime
 from multiprocessing import Pool
 import numpy as np
@@ -158,6 +159,32 @@ Median ASSD              {median_assd:.2f} mm                   0.95 mm (approx)
         print(f"Report saved to:\n  - {out_txt}\n  - {home_report}")
     except Exception:
         print(f"Report saved to:\n  - {out_txt}")
+
+    bundle_path = write_metrics_bundle(results_dir)
+    if bundle_path:
+        print(f"Lightweight pull bundle saved to:\n  - {bundle_path}")
+
+
+def write_metrics_bundle(results_dir: str) -> str:
+    """Pack lightweight metrics, logs, plot, and summary.json into metrics_bundle.tar.gz."""
+    candidates = [
+        ("paper_metrics_summary.txt", os.path.join(results_dir, "paper_metrics_summary.txt")),
+        ("progress.png", os.path.join(results_dir, "progress.png")),
+        ("debug.json", os.path.join(results_dir, "debug.json")),
+        ("validation/summary.json", os.path.join(results_dir, "validation", "summary.json")),
+    ]
+    for log_path in sorted(glob.glob(os.path.join(results_dir, "training_log*.txt"))):
+        candidates.append((os.path.basename(log_path), log_path))
+
+    existing = [(arcname, path) for arcname, path in candidates if os.path.isfile(path)]
+    if not existing:
+        return ""
+
+    bundle_path = os.path.join(results_dir, "metrics_bundle.tar.gz")
+    with tarfile.open(bundle_path, "w:gz") as tf:
+        for arcname, path in existing:
+            tf.add(path, arcname=arcname)
+    return bundle_path
 
 if __name__ == "__main__":
     main()
