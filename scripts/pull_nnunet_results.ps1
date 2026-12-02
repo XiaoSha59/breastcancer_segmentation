@@ -25,7 +25,12 @@ $ModelMap = @{
 
 $Entry = $ModelMap[$Model]
 $FolderName = "$($Entry.Trainer)__$($Entry.Plans)__3d_fullres"
-$LocalDir = "results\${Source}_${Model}_nnunet_latest"
+$BaseDir = "results\${Source}_${Model}_nnunet"
+$LocalDir = $BaseDir
+if ((Test-Path $LocalDir) -and ((Get-ChildItem $LocalDir -Force | Measure-Object).Count -gt 0)) {
+    $Stamp = Get-Date -Format "yyyyMMdd_HHmmss"
+    $LocalDir = "${BaseDir}_${Stamp}"
+}
 New-Item -ItemType Directory -Path $LocalDir -Force | Out-Null
 
 $RemoteFold = "~/nnUNet_results/Dataset501_BreastDCE_ISPY2/$FolderName/fold_0"
