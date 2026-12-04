@@ -164,47 +164,31 @@ Tất cả các mô hình chuẩn `nnU-Net v2` đều xuất chung cấu trúc t
 
 ---
 
-## 5. Trạng Thái Thực Thi & Hàng Đợi Hiện Tại (Cập nhật `02/12/2026`)
+## 5. Trạng Thái Thực Thi & Hàng Đợi Hiện Tại (Cập nhật `04/12/2026`)
 
-> **Mục tiêu đợt chạy chuẩn hóa `nnUNetv2` (5 pha DCE-MRI, Fold 0: 785 train / 197 val, 200 epochs × 250 iter):** Đưa toàn bộ các kiến trúc SOTA về chung 1 pipeline `nnU-Net v2` (Full 8 phép Online DA, `DC_and_CE_loss`, `perform_actual_validation()` Gaussian + mirror TTA) để so sánh công bằng tuyệt đối.
+> **Mục tiêu đợt chạy chuẩn hóa `nnUNetv2` (5 pha DCE-MRI, Fold 0: 785 train / 197 val, 200 epochs × 250 iter):** Đưa toàn bộ 7 kiến trúc SOTA về chung 1 pipeline `nnU-Net v2` (`patch_size = [192, 192, 64]`, `batch_size = 2`, Full 8 phép Online DA, `DC_and_CE_loss`, `perform_actual_validation()` Gaussian + mirror TTA) để so sánh công bằng tuyệt đối.
 
-### A. Bảng trạng thái 2 máy (`node1` & `VM2`)
+### A. Bảng trạng thái 2 máy (`node1` & `VM2`) — Tính đến `13:15 +07 ngày 04/12/2026`
 
-| Mô hình | Máy chạy | Trainer (`nnUNetv2`) | Trạng thái (`02/12/2026`) | Kết quả / Tiến độ ghi nhận |
+| Mô hình | Máy chạy | Trainer (`nnUNetv2`) | Trạng thái (`04/12/2026`) | Kết quả / Tiến độ ghi nhận |
 | :--- | :--- | :--- | :--- | :--- |
-| **PrimusV2-S** | `node1` (RTX 4090) | `nnUNet_PrimusV2S_Trainer_200epochs` | **HOÀN TẤT** (`07:35 +07`) | **Mean Dice `0.7281 ± 0.1519`**, Median **`0.7665`**, HD95 `6.00 mm`, ASSD `1.53 mm` (`results/node1_primus_nnunet/`) |
-| **U-Mamba Bot 3D** | `node1` (RTX 4090) | `nnUNetTrainerUMambaBot_200epochs` | **ĐANG CHẠY** | `Epoch 0 = 343.38 s`, `Epoch 1` bắt đầu `09:59:39 +07` → dự kiến xong **~05:00 – 05:30 sáng Thứ Năm `03/12`** |
-| **MedNeXt-L k3** | `VM2` (GCP L4) | `nnUNetTrainer_MedNeXt_L_k3_200epochs` | **ĐANG CHẠY** (`tmux mednext_5p`) | `Epoch 61` xong `18:02:57 +07` (`~943 s/epoch`, best EMA pseudo Dice **`0.7635`**), còn `138` epochs → dự kiến xong **~06:30 – 07:00 sáng Thứ Sáu `04/12`** (tự shutdown sau khi xong) |
-| **SegMamba** | `node1` (RTX 4090) | `nnUNetTrainer_SegMamba_200epochs` | **HÀNG ĐỢI #1 (trên `node1`)** | Chạy nối tiếp sau `U-Mamba Bot 3D` sáng Thứ Năm `03/12` (dự kiến xong trong Thứ Sáu `04/12`); `patch_size=[192, 192, 64]`, `bs=2`, đã có shim `ensure_mamba_ssm_importable()` (`mamba_ssm 2.2.4` + `transformers 5.24.1`), hỗ trợ `SEGMAMBA_USE_CHECKPOINT=0/1` |
-| **SwinUNETR V2** | `VM2` (GCP L4) | `nnUNetTrainer_SwinUNETR_V2_200epochs` | **HÀNG ĐỢI #2 (trên `VM2`)** | Chạy lại bản bọc `nnUNetv2` (`AdamW lr=5e-4`, Full 8 DA) sau `MedNeXt-L k3` sáng Thứ Sáu `04/12` (dự kiến xong tối Thứ Bảy `05/12` – sáng Chủ Nhật `06/12`); **đã kéo sẵn 5 script lên `VM2`** (`scripts/run_swinunetr_v2_nnunet_gcp.sh`, `GCP_CLOUD_INSTANCE=1`, `AUTO_SHUTDOWN=1`) |
+| **Standard 3D nnU-Net v2** | GCP / Server | `nnUNetTrainer_200epochs` | **HOÀN TẤT** (`04/11/2026`) | **Mean Dice `0.7432 ± 0.1709`**, Median **`0.7940`**, HD95 `7.28 mm`, ASSD `1.50 mm` |
+| **ResEnc-UNet L** | `node1` / Kaggle | `nnUNetTrainer_200epochs` | **HOÀN TẤT** (`04/11` & `03/12`) | `checkpoint_final` (`04/11`): **Mean `0.7793 ± 0.1644`**, Median `0.8207`, HD95 **`4.36 mm`**, ASSD **`0.93 mm`** \| `checkpoint_best` (`03/12`): Mean `0.7636 ± 0.1822`, Median `0.8211`, HD95 `4.89 mm`, ASSD `1.03 mm` |
+| **PrimusV2-S** | `node1` (RTX 4090) | `nnUNet_PrimusV2S_Trainer_200epochs` | **HOÀN TẤT** (`02/12/2026`) | **Mean Dice `0.7281 ± 0.1519`**, Median **`0.7665`**, HD95 `6.00 mm`, ASSD `1.53 mm` (`results/node1_primus_nnunet/`) |
+| **U-Mamba Bot 3D** | `node1` (RTX 4090) | `nnUNetTrainerUMambaBot_200epochs` | **HOÀN TẤT** (`03/12/2026`) | **Mean Dice `0.7451 ± 0.1776`**, Median **`0.7988`**, HD95 `6.71 mm`, ASSD `1.50 mm` (`results/node1_umamba_nnunet/`) |
+| **MedNeXt-L k3** | `VM2` (GCP L4) | `nnUNetTrainer_MedNeXt_L_k3_200epochs` | **HOÀN TẤT** (`04/12/2026`) | **Mean Dice `0.7781 ± 0.1569`**, Median **`0.8245`** (#1), HD95 `4.58 mm`, ASSD `1.05 mm` (`results/vm2_mednext_nnunet/`; `VM2` đã `TERMINATED`) |
+| **SegMamba** | `node1` (RTX 4090) | `nnUNetTrainer_SegMamba_200epochs` | **HOÀN TẤT** (`04/12/2026`) | **Mean Dice `0.7526 ± 0.1694`**, Median **`0.7967`**, HD95 `8.38 mm`, ASSD `1.60 mm` (`results/node1_segmamba_nnunet/`) |
+| **SwinUNETR V2** | `node1` (RTX 4090) | `nnUNetTrainer_SwinUNETR_V2_200epochs` | **ĐANG CHẠY** (`04/12/2026`) | Khởi chạy `12:19:37 +07` (`AdamW lr=5e-4`, `DS=False`, Full 8 DA); `Epoch 0 = 299.92 s`, `Epoch 1 = 298.65 s`, `Epoch 2 = 298.66 s` (`Pseudo dice 0.6344`), `Epoch 3` bắt đầu `12:34:45 +07` → ETA **~05:20 – 05:30 sáng Thứ Bảy `05/12/2026`** |
 
-### B. Thao tác kế tiếp khi từng máy xong
+### B. Thao tác kế tiếp khi `SwinUNETR V2` hoàn tất (`~05:30 sáng 05/12/2026`)
 
-1. **Khi `U-Mamba Bot 3D` xong trên `node1` (~05:30 sáng Thứ Năm `03/12`):**
-   - Kéo kết quả về Windows:
-     ```powershell
-     cd D:\breastcancer_segmentation
-     .\scripts\pull_nnunet_results.ps1 umamba node1 -IncludeCheckpoints
-     ```
-   - Chạy **SegMamba** trên `node1` (đồng bộ script mới nhất từ Windows trước nếu chưa kéo):
-     ```bash
-     tmux new -s segmamba_5p
-     source ~/breast_env/bin/activate
-     cd ~/breastcancer_segmentation && bash scripts/run_segmamba_nnunet_server.sh 2>&1 | tee ~/segmamba_nnunet_node1.log
-     ```
-
-2. **Khi `MedNeXt-L k3` xong trên `VM2` (~06:30 – 07:00 sáng Thứ Sáu `04/12`, VM tự tắt):**
-   - Bật lại `VM2` trên GCP, kéo kết quả `MedNeXt-L k3` về Windows:
-     ```powershell
-     cd D:\breastcancer_segmentation
-     .\scripts\pull_nnunet_results.ps1 mednext vm2 -IncludeCheckpoints
-     ```
-   - Chạy **SwinUNETR V2** trên `VM2` (script đã kéo sẵn trên `VM2`):
-     ```bash
-     tmux new -s swin_v2_5p
-     source ~/breast_env/bin/activate
-     cd ~/breastcancer_segmentation && bash scripts/run_swinunetr_v2_nnunet_gcp.sh 2>&1 | tee ~/swinunetr_v2_nnunet_gcp.log
-     ```
+1. **Kéo kết quả `SwinUNETR V2` từ `node1` về Windows:**
+   ```powershell
+   cd D:\breastcancer_segmentation
+   .\scripts\pull_nnunet_results.ps1 swin node1 -IncludeCheckpoints
+   ```
+2. **Tổng hợp bảng cuối cùng 7/7 SOTA & kiểm định thống kê cặp (`197/197` ca):**
+   - Dùng `validation/summary.json` của toàn bộ các mô hình để tính Paired Wilcoxon signed-rank test và Bootstrap 95% CI cho khóa luận / bài báo.
 
 ---
 
@@ -214,20 +198,51 @@ Toàn bộ 7 baseline SOTA 5 pha đều được đối chiếu trực tiếp v�
 
 ### A. Tổng hợp kiểm định mã nguồn 7 mô hình
 
-| Mô hình | File Trainer / Plans / Runner | Nguồn kiến trúc gốc | Đánh giá & Ghi chú kỹ thuật |
+| Mô hình | File Trainer / Plans / Runner | Nguồn kiến trúc gốc | Đánh giá & Ghi chú kỹ thuật (cập nhật `04/12/2026`) |
 | :--- | :--- | :--- | :--- |
-| **1. Standard 3D nnU-Net v2** | `scripts/run_standard_nnunet_fold0.sh` (`nnUNetTrainer_200epochs` + `nnUNetPlans`) | `MIC-DKFZ/nnUNet` (`PlainConvUNet`) | **Chuẩn gốc 100%** (`SGD lr=1e-2`, `PolyLR`, `DS=True`, đã hoàn tất: Mean Dice **`0.7432`**, Median **`0.7940`**). *Lưu ý:* Runner cũ viết cho GCP nên chưa tắt `cuDNN` cho `node1` (không ảnh hưởng vì đã chạy xong). |
-| **2. ResEnc-UNet L** | `scripts/run_resenc_fold0.sh` + `scripts/nnUNetResEncUNetLPlans.json` | `MIC-DKFZ/nnUNet` (`ResidualEncoderUNet`, `n_stages=7`, `blocks=[1,3,4,6,6,6,6]`) | **Chuẩn gốc 100%** (`SGD lr=1e-2`, `PolyLR`, `DS=True`, đã hoàn tất: Mean Dice **`0.7793`**, Median **`0.8207`**). `nnUNetResEncUNetLPlans.json` thực tế dùng đúng `patch_size=[192,192,64]`, `batch_size=2`. |
-| **3. SwinUNETR V2** | `scripts/add_trainer_swinunetr_v2_200epochs.py` + `scripts/run_swinunetr_v2_nnunet_gcp.sh` | `MONAI` (`monai.networks.nets.SwinUNETR`, `feature_size=48`, `downsample='mergingv2'`, `use_v2=True`, `use_checkpoint=True`) | **Chuẩn *nnU-Net Revisited* & *Primus Appendix A.2 #5***. Cả 3 chiều `192, 192, 64` chia hết cho `2^5 = 32`. `AdamW(lr=5e-4, wd=3e-5, eps=1e-4)` + `PolyLR`, `DS=False`, `save_every=5`; runner GCP bật `cuDNN` (`GCP_CLOUD_INSTANCE=1`) + auto-shutdown 2 lớp. |
-| **4. MedNeXt-L k3** | `scripts/add_trainer_mednext_v2_200epochs.py` + `scripts/nnunet_mednext/` + `scripts/run_mednext_nnunet_gcp.sh` | `MIC-DKFZ/MedNeXt` (`create_mednext_v1(model_id='L', kernel_size=3)`, `exp_r=[3,4,8,8,8,8,8,4,3]`, `checkpoint_style='outside_block'`) | **Chuẩn gốc 100%** (`61.78M` params). `AdamW(lr=1e-3, wd=3e-5, eps=1e-4)` + `PolyLR`, `DS=True` (5 scales `[1.0..0.0625]`, gán `mod.do_ds = enabled`), `save_every=5`. Đang chạy ổn định trên L4. |
-| **5. PrimusV2-S** | `scripts/add_trainer_primus_200epochs.py` + `scripts/run_primus_v2_nnunet_server.sh` | `MIC-DKFZ/nnUNet` (`nnUNet_PrimusV2S_Trainer` trong `nnunetv2.training.nnUNetTrainer.primus.primus_trainers`) | **Kế thừa chính chủ 100%** (`AdamW lr=3e-4, wd=5e-2, betas=(0.9,0.98)` + warmup 10 epochs + `PolyLRScheduler_offset`, `DS=False`, `grad_clip=1`; đã hoàn tất: Mean Dice **`0.7281`**, Median **`0.7665`**). *Lưu ý:* File này viết trước khi tách `nnunet_safeguards.py` nên khóa cứng `cudnn.enabled=False` cho `node1`. |
-| **6. U-Mamba Bot 3D** | `scripts/add_trainer_umamba_200epochs.py` + `scripts/official_umamba/{UMambaBot_3d.py,compat.py}` + `scripts/run_umamba_nnunet_server.sh` | `bowang-lab/U-Mamba` (`UMambaBot` + `MambaLayer` dùng CUDA `mamba_ssm.Mamba` thật, `@autocast(enabled=False)` ép FP32 chống NaN) | **Chuẩn gốc 100%**. `compat.py` chỉ đọc `network_arch_init_kwargs` của `nnUNetv2 >= 2.4` để khởi tạo `UMambaBot` + `InitWeights_He(1e-2)`. Giữ nguyên `SGD(lr=1e-2)` + `PolyLR` + `DS=True`, có shim `ensure_mamba_ssm_importable()` cho `transformers 5.x`. |
-| **7. SegMamba** | `scripts/add_trainer_segmamba_200epochs.py` + `scripts/official_segmamba/{segmamba.py,mamba_v3.py}` + `scripts/run_segmamba_nnunet_server.sh` | `ge-xing/SegMamba` (`GSC + MambaEncoder + UnetrBasicBlock + UnetrUpBlock`, `depths=[2,2,2,2]`, `feat_size=[48,96,192,384]`, `num_slices_list=[64,32,16,8]`) | `segmamba.py` nguyên bản 100%, `SGD(lr=1e-2)` + `PolyLR`, `DS=False`. **2 điểm cần theo dõi ở `Epoch 0`:** (1) `mamba_v3.py` tái cài đặt `TriOrientatedMamba` (`bimamba_type="v3"`) trên `mamba_ssm 2.2.4` (`selective_scan_fn` + fallback `F.silu(conv1d)` tương đương toán học do lỗi ABI `causal_conv1d` trên `node1`); (2) Nếu `192×192×64, bs=2` sát 24GB VRAM, bật `SEGMAMBA_USE_CHECKPOINT=1` đã tích hợp sẵn (không sửa kiến trúc). |
+| **1. Standard 3D nnU-Net v2** | `scripts/run_standard_nnunet_fold0.sh` (`nnUNetTrainer_200epochs` + `nnUNetPlans`) | `MIC-DKFZ/nnUNet` (`PlainConvUNet`) | **Chuẩn gốc 100%** (`SGD lr=1e-2`, `PolyLR`, `DS=True`, đã hoàn tất `04/11/2026`: Mean Dice **`0.7432`**, Median **`0.7940`**). *Lưu ý:* Runner cũ viết cho GCP nên chưa tắt `cuDNN` cho `node1` (không ảnh hưởng vì đã chạy xong). |
+| **2. ResEnc-UNet L** | `scripts/run_resenc_fold0.sh` + `scripts/nnUNetResEncUNetLPlans.json` | `MIC-DKFZ/nnUNet` (`ResidualEncoderUNet`, `n_stages=7`, `blocks=[1,3,4,6,6,6,6]`) | **Chuẩn gốc 100%** (`SGD lr=1e-2`, `PolyLR`, `DS=True`, đã hoàn tất `checkpoint_final` `04/11/2026`: Mean Dice **`0.7793`**, Median **`0.8207`**; và đánh giá lại `checkpoint_best` trên Kaggle `03/12/2026`: Mean `0.7636`, Median `0.8211`). `nnUNetResEncUNetLPlans.json` thực tế dùng đúng `patch_size=[192,192,64]`, `batch_size=2`. |
+| **3. SwinUNETR V2** | `scripts/add_trainer_swinunetr_v2_200epochs.py` + `scripts/run_swinunetr_v2_nnunet_gcp.sh` | `MONAI` (`monai.networks.nets.SwinUNETR`, `feature_size=48`, `downsample='mergingv2'`, `use_v2=True`, `use_checkpoint=True`) | **Chuẩn *nnU-Net Revisited* & *Primus Appendix A.2 #5***. Cả 3 chiều `192, 192, 64` chia hết cho `2^5 = 32`. `AdamW(lr=5e-4, wd=3e-5, eps=1e-4)` + `PolyLR`, `DS=False`, `save_every=5`. Đang chạy trên `node1` RTX 4090 từ `12:19:37 +07` ngày `04/12/2026` (~`299 s/epoch`). |
+| **4. MedNeXt-L k3** | `scripts/add_trainer_mednext_v2_200epochs.py` + `scripts/nnunet_mednext/` + `scripts/run_mednext_nnunet_gcp.sh` | `MIC-DKFZ/MedNeXt` (`create_mednext_v1(model_id='L', kernel_size=3)`, `exp_r=[3,4,8,8,8,8,8,4,3]`, `checkpoint_style='outside_block'`) | **Chuẩn gốc 100%** (`61.78M` params). `AdamW(lr=1e-3, wd=3e-5, eps=1e-4)` + `PolyLR`, `DS=True` (5 scales `[1.0..0.0625]`, gán `mod.do_ds = enabled`), `save_every=5`. Đã hoàn tất trên `VM2` (`04/12/2026`): Mean Dice **`0.7781`**, Median **`0.8245`**. |
+| **5. PrimusV2-S** | `scripts/add_trainer_primus_200epochs.py` + `scripts/run_primus_v2_nnunet_server.sh` | `MIC-DKFZ/nnUNet` (`nnUNet_PrimusV2S_Trainer` trong `nnunetv2.training.nnUNetTrainer.primus.primus_trainers`) | **Kế thừa chính chủ 100%** (`AdamW lr=3e-4, wd=5e-2, betas=(0.9,0.98)` + warmup 10 epochs + `PolyLRScheduler_offset`, `DS=False`, `grad_clip=1`; đã hoàn tất `02/12/2026`: Mean Dice **`0.7281`**, Median **`0.7665`**). *Lưu ý:* File này viết trước khi tách `nnunet_safeguards.py` nên khóa cứng `cudnn.enabled=False` cho `node1`. |
+| **6. U-Mamba Bot 3D** | `scripts/add_trainer_umamba_200epochs.py` + `scripts/official_umamba/{UMambaBot_3d.py,compat.py}` + `scripts/run_umamba_nnunet_server.sh` | `bowang-lab/U-Mamba` (`UMambaBot` + `MambaLayer` dùng CUDA `mamba_ssm.Mamba` thật, `@autocast(enabled=False)` ép FP32 chống NaN) | **Chuẩn gốc 100%**. `compat.py` chỉ đọc `network_arch_init_kwargs` của `nnUNetv2 >= 2.4` để khởi tạo `UMambaBot` + `InitWeights_He(1e-2)`. Giữ nguyên `SGD(lr=1e-2)` + `PolyLR` + `DS=True`, có shim `ensure_mamba_ssm_importable()` cho `transformers 5.x`. Đã hoàn tất `03/12/2026`: Mean Dice **`0.7451`**, Median **`0.7988`**. |
+| **7. SegMamba** | `scripts/add_trainer_segmamba_200epochs.py` + `scripts/official_segmamba/{segmamba.py,mamba_v3.py}` + `scripts/run_segmamba_nnunet_server.sh` | `ge-xing/SegMamba` (`GSC + MambaEncoder + UnetrBasicBlock + UnetrUpBlock`, `depths=[2,2,2,2]`, `feat_size=[48,96,192,384]`, `num_slices_list=[64,32,16,8]`) | **Chuẩn gốc 100%** (`segmamba.py` nguyên bản, `TriOrientatedMamba` quét đủ 3 hướng *Forward / Backward / Inter-slice*, `SGD(lr=1e-2)` + `PolyLR` theo paper `arXiv:2401.13560v4`, `DS=False`). Đã hoàn tất `04/12/2026` không lỗi OOM: Mean Dice **`0.7526`**, Median **`0.7967`**. |
 
 ### B. Kiểm định module bảo vệ dùng chung (`scripts/nnunet_safeguards.py`)
 1. **`enforce_cudnn_policy()`:** Tự động bật `cudnn.enabled = True, benchmark = True` khi `GCP_CLOUD_INSTANCE=1` (trên GCP L4) và khóa `cudnn.enabled = False, benchmark = False` trên `node1` (RTX 4090 + PyTorch 2.6), luôn giữ `allow_tf32 = True`.
 2. **`make_safe_dataset_cls()` & `safe_unpack_blosc2()`:** Giải nén `.b2nd` tuần tự từng kênh (có fallback theo lát cắt `z`) và tự loại bỏ ca hỏng thầm lặng nếu phát sinh, bảo vệ cả lúc train lẫn `perform_actual_validation()`.
 3. **`build_safe_dataloaders()`:** Tạm thời bọc `NonDetMultiThreadedAugmenter` (`pin_memory=False`) và `nnUNetDataLoader` (`blosc2.set_nthreads(1)` + retry 20 lần), khôi phục nguyên trạng class gốc trong khối `finally` nên không làm thay đổi logic hay chất lượng của 8 phép Online DA (`nnUNet_n_proc_DA=4` giữ GPU load 100% thực tế trên L4).
+
+---
+
+## 7. Bảng Kết Quả Benchmark SOTA 5 Pha Chuẩn `nnUNetv2` (Cập nhật `04/12/2026`)
+
+> **Điều kiện đánh giá thống nhất:** Tập **ISPY2 5 pha DCE-MRI**, **Fold 0 (`197 / 197` ca validation)**, chuẩn hóa cường độ theo `nnUNetPlans_3d_fullres`, kích thước patch **`[192, 192, 64]`** (`bs = 2`), **200 epochs × 250 iterations**, đầy đủ **8 phép Online Data Augmentation** và suy luận **`perform_actual_validation()`** (Gaussian sliding window 50% overlap + 8-flip mirror TTA).
+
+### A. Bảng xếp hạng hiện tại (6/7 mô hình đã hoàn tất tính đến `04/12/2026`)
+
+| Hạng (Mean Dice) | Kiến trúc (Mã nguồn gốc) | Ngày hoàn tất | Optimizer & LR | Mean Dice ± SD | Median Dice | Median HD95 | Median ASSD | Thư mục kết quả |
+| :---: | :--- | :---: | :--- | :---: | :---: | :---: | :---: | :--- |
+| **#1** | **ResEnc-UNet L** (`MIC-DKFZ/nnUNet`) — `checkpoint_final` | `04/11/2026` | `SGD (1e-2)` + `PolyLR`, DS | **`0.7793 ± 0.1644`** | `0.8207` | **`4.36 mm`** | **`0.93 mm`** | [3D_UNET_BEST_PRACTICES.md](file:///d:/breastcancer_segmentation/3D_UNET_BEST_PRACTICES.md#L203-L207) |
+| *(#1b)* | *ResEnc-UNet L — `checkpoint_best` (đánh giá lại trên Kaggle)* | `03/12/2026` | *Như trên (`--val`)* | `0.7636 ± 0.1822` | `0.8211` | `4.89 mm` | `1.03 mm` | [paper_metrics_summary.txt](file:///d:/breastcancer_segmentation/results/kaggle_resenc_l_5p/resenc_l_5p_eval/paper_metrics_summary.txt) |
+| **#2** | **MedNeXt-L k3** (`MIC-DKFZ/MedNeXt`, `61.78M` params) | `04/12/2026` | `AdamW (1e-3)` + `PolyLR`, DS | **`0.7781 ± 0.1569`** | **`0.8245`** | `4.58 mm` | `1.05 mm` | [paper_metrics_summary.txt](file:///d:/breastcancer_segmentation/results/vm2_mednext_nnunet/paper_metrics_summary.txt) |
+| **#3** | **SegMamba** (`ge-xing/SegMamba` + `ToM v3`) | `04/12/2026` | `SGD (1e-2)` + `PolyLR`, no-DS | `0.7526 ± 0.1694` | `0.7967` | `8.38 mm` | `1.60 mm` | [paper_metrics_summary.txt](file:///d:/breastcancer_segmentation/results/node1_segmamba_nnunet/paper_metrics_summary.txt) |
+| **#4** | **U-Mamba Bot 3D** (`bowang-lab/U-Mamba`) | `03/12/2026` | `SGD (1e-2)` + `PolyLR`, DS | `0.7451 ± 0.1776` | `0.7988` | `6.71 mm` | `1.50 mm` | [paper_metrics_summary.txt](file:///d:/breastcancer_segmentation/results/node1_umamba_nnunet/paper_metrics_summary.txt) |
+| **#5** | **Standard 3D nnU-Net** (`PlainConvUNet`, DS) | `04/11/2026` | `SGD (1e-2)` + `PolyLR`, DS | `0.7432 ± 0.1709` | `0.7940` | `7.28 mm` | `1.50 mm` | [standard_nnunet_fold0_evaluation_summary.txt](file:///d:/breastcancer_segmentation/checkpoints/standard_nnunet_fold0_evaluation_summary.txt) |
+| **#6** | **PrimusV2-S** (`MIC-DKFZ/nnUNet`, Pure Transformer) | `02/12/2026` | `AdamW (3e-4)` + Warmup/Poly | `0.7281 ± 0.1519` | `0.7665` | `6.00 mm` | `1.53 mm` | [paper_metrics_summary.txt](file:///d:/breastcancer_segmentation/results/node1_primus_nnunet/paper_metrics_summary.txt) |
+| **⏳ #7** | **SwinUNETR V2** (`MONAI`, `use_v2=True`) | *ETA `05/12/2026`* | `AdamW (5e-4)` + `PolyLR`, no-DS | *Đang chạy Epoch 3/200* | — | — | — | `node1` (`~05:20 – 05:30 +07`) |
+| *(Ref)* | *Vanilla 3D U-Net (không Deep Supervision)* | `04/11/2026` | `SGD (1e-2)` + `PolyLR`, no-DS | `0.7129 ± 0.1862` | `0.7668` | `9.43 mm` | `1.99 mm` | [3D_UNET_BEST_PRACTICES.md](file:///d:/breastcancer_segmentation/3D_UNET_BEST_PRACTICES.md#L203-L207) |
+
+### B. Phân tích & đối chiếu với các lần chạy standalone trước đây (ghi nhận ngày `04/12/2026`)
+
+1. **Nhóm dẫn đầu rõ rệt (`~0.778–0.779` Mean Dice, `~0.821–0.825` Median Dice):**
+   - **MedNeXt-L k3 (`nnUNetv2`, `04/12/2026`)** đạt **Median Dice cao nhất toàn bảng (`0.8245`)**, **Mean Dice `0.7781`** (`0` ca `< 0.01`, thắng bản standalone `node1_mednext_5p_opt_latest` trên **`124/197` ca**), tiệm cận sát `ResEnc-UNet L` (`checkpoint_final`: Mean `0.7793`, HD95 `4.36 mm`, ASSD `0.93 mm`). Hai kiến trúc CNN/ConvNeXt này bỏ xa nhóm còn lại `+0.025` đến `+0.050` Mean Dice.
+2. **Nhóm Mamba lai (`SegMamba` & `U-Mamba Bot 3D`) vượt `Standard 3D nnU-Net`:**
+   - **SegMamba (`nnUNetv2` + `ToM v3`, `04/12/2026`):** Khi chạy đúng kiến trúc gốc với đầy đủ 3 hướng quét *Tri-Orientated Mamba* (`ToM v3`) + `SGD (1e-2)` + Full 8 DA + `[192,192,64]`, Mean Dice tăng từ **`0.7413`** (bản standalone `17/11/2026` bị thiếu nhánh *Inter-slice* trong [segmamba_paper_metrics.txt](file:///d:/breastcancer_segmentation/checkpoints/segmamba_paper_metrics.txt)) lên **`0.7526`** (`+0.0113`, thắng `114/197` ca), Median ASSD giảm từ `1.76 mm` xuống `1.60 mm`, `Mean Recall` đạt `0.7994`, `Mean Precision` đạt `0.7562` và **`0` ca `< 0.01`**; đồng thời vượt `Standard 3D nnU-Net` (`0.7432`).
+   - **U-Mamba Bot 3D (`nnUNetv2`, `03/12/2026`):** Dùng đúng 6-stage `bowang-lab/U-Mamba` + `@autocast(enabled=False)` FP32 trong `MambaLayer` + `SGD (1e-2)` đạt Mean Dice **`0.7451`**, Median **`0.7988`**, HD95 **`6.71 mm`**, ASSD **`1.50 mm`**, `Mean Recall 0.7906`, `Mean Precision 0.7518` (chỉ còn `1` ca `< 0.01`: `ISPY2-962472 = 0.0007`), nhỉnh hơn `Standard 3D nnU-Net` (`0.7432`) trên cả Mean, Median và HD95.
+3. **Pure Transformer (`PrimusV2-S`, `02/12/2026`):**
+   - Trong cùng ngân sách **200 epochs** trên `785` ca ISPY2, kiến trúc Transformer thuần thiếu inductive bias cục bộ đạt Mean Dice `0.7281`, Median `0.7665` (cao hơn `Vanilla 3D U-Net` không DS nhưng thấp hơn nhóm CNN và Mamba lai), phù hợp nhận định từ bài báo gốc *Primus* rằng ViT cần thời gian hội tụ dài hơn (`1000 epochs` chuẩn nnU-Net).
+
 
 
 
