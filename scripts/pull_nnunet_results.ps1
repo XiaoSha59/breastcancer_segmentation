@@ -1,7 +1,7 @@
 param(
     [Parameter(Mandatory = $true, Position = 0)]
     [ValidateSet(
-        "primus", "swin", "mednext", "segmamba", "umamba", "standard", "resenc", "vanilla",
+        "primus", "swin", "mednext", "segmamba", "umamba", "standard", "resenc", "resenc192", "vanilla",
         "primus_3p", "swin_3p", "mednext_3p", "segmamba_3p", "umamba_3p", "standard_3p", "resenc_3p"
     )]
     [string]$Model,
@@ -23,6 +23,7 @@ $ModelMap = @{
     umamba      = @{ Trainer = "nnUNetTrainerUMambaBot_200epochs";                 Plans = "nnUNetPlans" }
     standard    = @{ Trainer = "nnUNetTrainer_200epochs";                          Plans = "nnUNetPlans" }
     resenc      = @{ Trainer = "nnUNetTrainer_200epochs";                          Plans = "nnUNetResEncUNetLPlans" }
+    resenc192   = @{ Trainer = "nnUNetTrainer_ResEncL192_200epochs";               Plans = "nnUNetResEncUNetLPlans" }
     vanilla     = @{ Trainer = "nnUNetTrainer_Vanilla3DUNet_200epochs";            Plans = "nnUNetPlans" }
     primus_3p   = @{ Trainer = "nnUNet_PrimusV2S_Trainer_3phases_200epochs";       Plans = "nnUNetPlans" }
     swin_3p     = @{ Trainer = "nnUNetTrainer_SwinUNETR_V2_3phases_200epochs";     Plans = "nnUNetPlans" }
