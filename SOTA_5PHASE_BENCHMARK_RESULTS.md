@@ -2,7 +2,7 @@
 
 > **Trạng thái:** **HOÀN TẤT `7 / 7` MÔ HÌNH SOTA CHUẨN HÓA** (cộng 1 mốc sàn `Vanilla 3D U-Net` không Deep Supervision).  
 > **Bộ dữ liệu:** `Dataset501_BreastDCE_ISPY2` (I-SPY2 Breast DCE-MRI, **5 pha**: `[Pre, Early, Late, SubEarly, SubLate]`), cố định `splits_final.json` **Fold 0 (`785 train / 197 validation`)**.  
-> **Quy chuẩn thực nghiệm đồng nhất:** Chuẩn `nnU-Net v2` (`patch_size = [192, 192, 64]`, `batch_size = 2`, `spacing = [1.0, 1.0, 1.0] mm`, Z-score theo từng kênh, **200 epochs × 250 iterations**, `33%` foreground oversampling, **Full 8 phép Online Data Augmentation**, hàm mất mát `DC_and_CE_loss`, suy luận `perform_actual_validation()` bằng 3D Gaussian sliding window 50% overlap + 8-flip Mirror TTA trên `checkpoint_final.pth`).
+> **Quy chuẩn thực nghiệm đồng nhất:** Chuẩn `nnU-Net v2` (I-SPY2 5 pha, spacing `[1.0, 1.0, 1.0] mm`, Z-score theo từng kênh, **200 epochs × 250 iterations**, `33%` foreground oversampling, **Full 8 phép Online Data Augmentation**, hàm mất mát `DC_and_CE_loss`, suy luận `perform_actual_validation()` 3D Gaussian sliding window 50% overlap + 8-flip Mirror TTA trên `checkpoint_final.pth`). Trong đó mô hình #2–#7 và Ref chạy thống nhất tại **`patch_size = [192, 192, 64]`, `batch_size = 2`**; riêng **#1 `ResEnc-UNet L` (04/11/2026)** chạy đúng preset gốc `nnUNetPlannerResEncL` tại **`[256, 256, 80]`, `batch_size = 3`** (file `scripts/nnUNetResEncUNetLPlans.json` chỉ được hạ về `192×192×64, bs=2` từ 24–25/11 cho đợt 3 pha trên RTX 4090).
 
 ---
 
@@ -12,7 +12,7 @@
 
 | Hạng | Tên mô hình | Trường phái | Năm | Tham số | Mean Dice ± SD | 95% Bootstrap CI | Median Dice (IQR) | Median HD95 | Median ASSD | Mean IoU | Recall / Prec | Ca `<0.01` |
 | :---: | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| **#1** | **ResEnc-UNet L** | Residual CNN | 2024 | `141.07M` | **`0.7793 ± 0.1644`** | `[0.7557, 0.8013]` | `0.8207` (`0.7479–0.8780`) | **`4.36 mm`** | **`0.93 mm`** | **`0.6617`** | `0.7896` / **`0.8142`** | `1` |
+| **#1** | **ResEnc-UNet L** *(`256×256×80, bs=3`)* | Residual CNN | 2024 | `141.07M` | **`0.7793 ± 0.1644`** | `[0.7557, 0.8013]` | `0.8207` (`0.7479–0.8780`) | **`4.36 mm`** | **`0.93 mm`** | **`0.6617`** | `0.7896` / **`0.8142`** | `1` |
 | **#2** | **MedNeXt-L k3** | ConvNeXt 3D | 2023 | `61.78M` | `0.7781 ± 0.1569` | `[0.7551, 0.7995]` | **`0.8245`** (`0.7331–0.8760`) | `4.58 mm` | `1.05 mm` | `0.6588` | **`0.8185`** / `0.7797` | **`0`** |
 | **#3** | **SwinUNETR V2** | Hybrid Swin ViT | 2023 | `72.77M`* | `0.7647 ± 0.1596` | `[0.7416, 0.7864]` | `0.8112` (`0.7263–0.8638`) | `5.83 mm` | `1.29 mm` | `0.6413` | `0.8063` / `0.7705` | **`0`** |
 | **#4** | **SegMamba** (`ToM v3`) | Hybrid Mamba | 2024 | `67.43M` | `0.7526 ± 0.1694` | `[0.7289, 0.7754]` | `0.7967` (`0.7016–0.8647`) | `8.38 mm` | `1.60 mm` | `0.6281` | `0.7994` / `0.7562` | **`0`** |
@@ -32,7 +32,7 @@
 - **Số lượng tham số:** **`141.07M`** (`141,073,868`).
 - **Tóm tắt kiến trúc & cấu hình:**
   - Bộ mã hóa Residual sâu **7 tầng** (`features_per_stage = [32, 64, 128, 256, 320, 320, 320]`, số residual block mỗi tầng `n_blocks_per_stage = [1, 3, 4, 6, 6, 6, 6]`), kết hợp bộ giải mã bất đối xứng nhẹ (`n_conv_per_stage_decoder = [1, 1, 1, 1, 1, 1]`), `InstanceNorm3d` + `LeakyReLU`.
-  - Huấn luyện theo đúng `nnUNetResEncUNetLPlans.json` (`192×192×64`, `bs=2`), `SGD(lr=1e-2, momentum=0.99, nesterov=True, wd=3e-5)` + `PolyLR`, Deep Supervision bật.
+  - Huấn luyện trên GCP bằng preset gốc `nnUNetPlannerResEncL` (`patch_size = [256, 256, 80]`, `batch_size = 3`, xác minh từ `init_args` trong [resenc_l_fold0_checkpoint_best.pth](file:///d:/breastcancer_segmentation/checkpoints/resenc_l_fold0_checkpoint_best.pth)), `SGD(lr=1e-2, momentum=0.99, nesterov=True, wd=3e-5)` + `PolyLR`, Deep Supervision bật. *(Lưu ý: File [nnUNetResEncUNetLPlans.json](file:///d:/breastcancer_segmentation/scripts/nnUNetResEncUNetLPlans.json) trong repo được cập nhật ngày 24–25/11 xuống `192×192×64, bs=2` để tránh OOM khi chạy bản 3 pha trên RTX 4090 tắt cuDNN.)*
 - **Kết quả (`04/11/2026`, `checkpoint_final.pth`):** Mean Dice **`0.7793 ± 0.1644`**, Median Dice **`0.8207`**, HD95 **`4.36 mm`**, ASSD **`0.93 mm`**, IoU **`0.6617`**, Recall/Precision **`0.7896 / 0.8142`** ([3D_UNET_BEST_PRACTICES.md](file:///d:/breastcancer_segmentation/3D_UNET_BEST_PRACTICES.md#L201-L207), [resenc_l_fold0_summary.json](file:///d:/breastcancer_segmentation/checkpoints/resenc_l_fold0_summary.json)).
 - **Nhận xét:** Đứng **#1** về Mean Dice (`0.7793`), IoU (`0.6617`), Precision (`0.8142`), HD95 (`4.36 mm`) và ASSD (`0.93 mm` — mô hình duy nhất có ASSD dưới `1 mm`).
 
