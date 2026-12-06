@@ -1,6 +1,9 @@
 param(
     [Parameter(Mandatory = $true, Position = 0)]
-    [ValidateSet("primus", "swin", "mednext", "segmamba", "umamba", "standard", "resenc", "vanilla")]
+    [ValidateSet(
+        "primus", "swin", "mednext", "segmamba", "umamba", "standard", "resenc", "vanilla",
+        "primus_3p", "swin_3p", "mednext_3p", "segmamba_3p", "umamba_3p", "standard_3p", "resenc_3p"
+    )]
     [string]$Model,
 
     [Parameter(Mandatory = $false, Position = 1)]
@@ -13,14 +16,21 @@ param(
 $ErrorActionPreference = "Stop"
 
 $ModelMap = @{
-    primus   = @{ Trainer = "nnUNet_PrimusV2S_Trainer_200epochs";    Plans = "nnUNetPlans" }
-    swin     = @{ Trainer = "nnUNetTrainer_SwinUNETR_V2_200epochs";  Plans = "nnUNetPlans" }
-    mednext  = @{ Trainer = "nnUNetTrainer_MedNeXt_L_k3_200epochs";  Plans = "nnUNetPlans" }
-    segmamba = @{ Trainer = "nnUNetTrainer_SegMamba_200epochs";      Plans = "nnUNetPlans" }
-    umamba   = @{ Trainer = "nnUNetTrainerUMambaBot_200epochs";      Plans = "nnUNetPlans" }
-    standard = @{ Trainer = "nnUNetTrainer_200epochs";               Plans = "nnUNetPlans" }
-    resenc   = @{ Trainer = "nnUNetTrainer_200epochs";               Plans = "nnUNetResEncUNetLPlans" }
-    vanilla  = @{ Trainer = "nnUNetTrainer_Vanilla3DUNet_200epochs"; Plans = "nnUNetPlans" }
+    primus      = @{ Trainer = "nnUNet_PrimusV2S_Trainer_200epochs";               Plans = "nnUNetPlans" }
+    swin        = @{ Trainer = "nnUNetTrainer_SwinUNETR_V2_200epochs";             Plans = "nnUNetPlans" }
+    mednext     = @{ Trainer = "nnUNetTrainer_MedNeXt_L_k3_200epochs";             Plans = "nnUNetPlans" }
+    segmamba    = @{ Trainer = "nnUNetTrainer_SegMamba_200epochs";                 Plans = "nnUNetPlans" }
+    umamba      = @{ Trainer = "nnUNetTrainerUMambaBot_200epochs";                 Plans = "nnUNetPlans" }
+    standard    = @{ Trainer = "nnUNetTrainer_200epochs";                          Plans = "nnUNetPlans" }
+    resenc      = @{ Trainer = "nnUNetTrainer_200epochs";                          Plans = "nnUNetResEncUNetLPlans" }
+    vanilla     = @{ Trainer = "nnUNetTrainer_Vanilla3DUNet_200epochs";            Plans = "nnUNetPlans" }
+    primus_3p   = @{ Trainer = "nnUNet_PrimusV2S_Trainer_3phases_200epochs";       Plans = "nnUNetPlans" }
+    swin_3p     = @{ Trainer = "nnUNetTrainer_SwinUNETR_V2_3phases_200epochs";     Plans = "nnUNetPlans" }
+    mednext_3p  = @{ Trainer = "nnUNetTrainer_MedNeXt_L_k3_3phases_200epochs";     Plans = "nnUNetPlans" }
+    segmamba_3p = @{ Trainer = "nnUNetTrainer_SegMamba_3phases_200epochs";         Plans = "nnUNetPlans" }
+    umamba_3p   = @{ Trainer = "nnUNetTrainerUMambaBot_3phases_200epochs";         Plans = "nnUNetPlans" }
+    standard_3p = @{ Trainer = "nnUNetTrainer_3phases_200epochs";                  Plans = "nnUNetPlans" }
+    resenc_3p   = @{ Trainer = "nnUNetTrainer_3phases_200epochs";                  Plans = "nnUNetResEncUNetLPlans" }
 }
 
 $Entry = $ModelMap[$Model]
